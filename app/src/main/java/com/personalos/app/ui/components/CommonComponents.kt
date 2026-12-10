@@ -51,7 +51,6 @@ import com.personalos.app.data.security.CardThemePreset
 import com.personalos.app.data.security.SecurePreferencesStore
 import com.personalos.app.data.security.UserSettingsState
 import com.personalos.app.ui.navigation.LocalBottomContentPadding
-import com.personalos.app.ui.screens.paletteFor
 import com.personalos.app.ui.theme.PillShape
 import com.personalos.app.ui.theme.semanticColors
 
