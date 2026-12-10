@@ -345,6 +345,8 @@ private fun NoteAccentCard(
     onDelete: () -> Unit
 ) {
     val semantic = MaterialTheme.semanticColors
+    val surface = MaterialTheme.colorScheme.surface
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
     val outlineVariant = MaterialTheme.colorScheme.outlineVariant
 
