@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Personal OS</string>
+    <string name="widget_description">Offline today summary, tasks, alerts, and wallet overview.</string>
+    <string name="widget_add">Quick add</string>
+    <string name="widget_refresh">Refresh widget</string>
+    <string name="widget_check_item">Toggle item</string>
+</resources>

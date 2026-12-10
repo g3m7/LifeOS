@@ -1,0 +1,57 @@
+package com.personalos.app.ui.navigation
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.FolderCopy
+import androidx.compose.material.icons.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.personalos.app.core.i18n.NavLabels
+
+enum class Destination(
+    val row: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val labelSelector: (NavLabels) -> String
+) {
+    // Row 0 (6 items)
+    TODAY(0, Icons.Rounded.WbSunny, Icons.Outlined.WbSunny, { it.today }),
+    TASKS(0, Icons.Rounded.CheckCircle, Icons.Outlined.CheckCircle, { it.tasks }),
+    PROJECTS(0, Icons.Rounded.FolderCopy, Icons.Outlined.FolderCopy, { it.projects }),
+    SCHEDULE(0, Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, { it.schedule }),
+    FOCUS(0, Icons.Rounded.Timer, Icons.Outlined.Timer, { it.focus }),
+    GOALS(0, Icons.Rounded.Flag, Icons.Outlined.Flag, { it.goals }),
+
+    // Row 1 (6 items)
+    HABITS(1, Icons.Rounded.Repeat, Icons.Outlined.Repeat, { it.habits }),
+    NOTES(1, Icons.Rounded.Description, Icons.Outlined.Description, { it.notes }),
+    RESOURCES(1, Icons.Rounded.LibraryBooks, Icons.Outlined.LibraryBooks, { it.resources }),
+    WALLET(1, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, { it.wallet }),
+    REMINDERS(1, Icons.Rounded.NotificationsActive, Icons.Outlined.NotificationsActive, { it.reminders }),
+    SETTINGS(1, Icons.Rounded.Settings, Icons.Outlined.Settings, { it.settings });
+
+    companion object {
+        val topRow: List<Destination> = entries.filter { it.row == 0 }
+        val bottomRow: List<Destination> = entries.filter { it.row == 1 }
+    }
+}
