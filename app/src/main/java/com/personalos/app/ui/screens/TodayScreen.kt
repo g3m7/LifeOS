@@ -1,16 +1,20 @@
 package com.personalos.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -18,6 +22,9 @@ import com.personalos.app.core.i18n.BidiUtils
 import com.personalos.app.data.local.HabitEntity
 import com.personalos.app.data.local.ReminderEntity
 import com.personalos.app.data.local.TaskEntity
+import com.personalos.app.data.security.CardThemePreset
+import com.personalos.app.data.security.SecurePreferencesStore
+import com.personalos.app.data.security.UserSettingsState
 import com.personalos.app.ui.TodayUiState
 import com.personalos.app.ui.components.AccentGradientCard
 import com.personalos.app.ui.components.EmptyStateCard
@@ -27,6 +34,7 @@ import com.personalos.app.ui.navigation.Destination
 import com.personalos.app.ui.theme.AppLanguage
 import com.personalos.app.ui.theme.TabularTextStyles
 import com.personalos.app.ui.theme.semanticColors
+import kotlinx.coroutines.launch
 
 @Composable
 fun TodayScreen(
@@ -39,14 +47,54 @@ fun TodayScreen(
     onLoadSample: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
+    val isDark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
+    val settings by prefsStore.settingsFlow.collectAsState(initial = UserSettingsState())
+    val scope = rememberCoroutineScope()
+
+    var showPageThemePicker by remember { mutableStateOf(false) }
+
     val semantic = MaterialTheme.semanticColors
     val todayDate = BidiUtils.formatShortDate(System.currentTimeMillis())
+    val pageTheme = settings.resolveThemeFor("TODAY")
+    val pulseColors = pageTheme.resolveColors(isDark)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScreenTopHeader(
-            title = if (isAr) "اليوم" else "Today",
-            subtitle = if (isAr) "ملخص يومك • $todayDate" else "Daily Command Hub • $todayDate"
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                ScreenTopHeader(
+                    title = if (isAr) "اليوم" else "Today",
+                    subtitle = if (isAr) "ملخص يومك • $todayDate" else "Daily Command Hub • $todayDate"
+                )
+            }
+            IconButton(
+                onClick = { showPageThemePicker = !showPageThemePicker },
+                modifier = Modifier.padding(end = 12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Palette,
+                    contentDescription = if (isAr) "ثيم الصفحة" else "Page Theme",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        if (showPageThemePicker) {
+            ThemePresetStrip(
+                title = if (isAr) "ثيم صفحة اليوم (12 ثيم)" else "Today Page Theme (12 Presets)",
+                selected = settings.pageThemes["TODAY"] ?: CardThemePreset.DEFAULT,
+                isAr = isAr,
+                isDark = isDark,
+                onSelect = { preset ->
+                    scope.launch { prefsStore.setPageTheme("TODAY", preset) }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -54,7 +102,11 @@ fun TodayScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                AccentGradientCard {
+                AccentGradientCard(
+                    startColor = pulseColors?.first ?: semantic.cardGradientStart,
+                    endColor = pulseColors?.second ?: semantic.cardGradientEnd,
+                    borderColor = pulseColors?.third ?: MaterialTheme.colorScheme.outlineVariant
+                ) {
                     Text(
                         text = if (isAr) "نظرة سريعة" else "Daily Pulse",
                         style = MaterialTheme.typography.titleMedium,
@@ -145,14 +197,21 @@ fun TodayScreen(
                     )
                 }
                 items(state.openTasks.take(4), key = { it.id }) { task ->
+                    val taskColors = settings.resolveThemeFor("TODAY", "task_${task.id}").resolveColors(isDark)
                     Card(
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        colors = CardDefaults.cardColors(
+                            containerColor = taskColors?.first ?: MaterialTheme.colorScheme.surface
+                        ),
+                        border = BorderStroke(1.dp, taskColors?.third ?: MaterialTheme.colorScheme.outlineVariant)
                     ) {
+                        val bgMod = if (taskColors != null) {
+                            Modifier.background(Brush.horizontalGradient(listOf(taskColors.first, taskColors.second)))
+                        } else Modifier
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .then(bgMod)
                                 .clickable { onToggleTask(task) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -193,10 +252,13 @@ fun TodayScreen(
                 }
                 items(state.habits.take(4), key = { it.id }) { habit ->
                     val doneToday = habit.id in state.completedHabitIdsToday
+                    val habitColors = settings.resolveThemeFor("TODAY", "habit_${habit.id}").resolveColors(isDark)
                     Card(
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        colors = CardDefaults.cardColors(
+                            containerColor = habitColors?.first ?: MaterialTheme.colorScheme.surface
+                        ),
+                        border = BorderStroke(1.dp, habitColors?.third ?: MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
                             modifier = Modifier
@@ -242,10 +304,13 @@ fun TodayScreen(
                     )
                 }
                 items(state.pendingReminders.take(3), key = { it.id }) { rem ->
+                    val remColors = settings.resolveThemeFor("TODAY", "rem_${rem.id}").resolveColors(isDark)
                     Card(
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        colors = CardDefaults.cardColors(
+                            containerColor = remColors?.first ?: MaterialTheme.colorScheme.surface
+                        ),
+                        border = BorderStroke(1.dp, remColors?.third ?: MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(
                             modifier = Modifier

@@ -36,8 +36,8 @@ class BackupRepository(
             habitLogs = database.habitDao().getAllLogsOnce().map { it.toDto() },
             notes = database.noteDao().getAllOnce().map { it.toDto() },
             resources = database.resourceDao().getAllOnce().map { it.toDto() },
-            walletAccounts = database.walletDao().getAllAccountsOnce().map { it.toDto() },
             walletTransactions = database.walletDao().getAllOnce().map { it.toDto() },
+            walletAccounts = database.walletDao().getAllAccountsOnce().map { it.toDto() },
             walletDebts = database.walletDao().getAllDebtsOnce().map { it.toDto() },
             walletBills = database.walletDao().getAllBillsOnce().map { it.toDto() },
             reminders = database.reminderDao().getAllOnce().map { it.toDto() }
@@ -98,8 +98,8 @@ class BackupRepository(
                 database.habitDao().insertAllLogs(payload.habitLogs.map { it.toEntity() })
                 database.noteDao().insertAll(payload.notes.map { it.toEntity() })
                 database.resourceDao().insertAll(payload.resources.map { it.toEntity() })
-                database.walletDao().insertAllAccounts(payload.walletAccounts.map { it.toEntity() })
                 database.walletDao().insertAll(payload.walletTransactions.map { it.toEntity() })
+                database.walletDao().insertAllAccounts(payload.walletAccounts.map { it.toEntity() })
                 database.walletDao().insertAllDebts(payload.walletDebts.map { it.toEntity() })
                 database.walletDao().insertAllBills(payload.walletBills.map { it.toEntity() })
                 database.reminderDao().insertAll(payload.reminders.map { it.toEntity() })

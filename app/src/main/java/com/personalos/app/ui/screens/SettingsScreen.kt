@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -15,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.personalos.app.core.i18n.BidiUtils
+import com.personalos.app.data.security.SecurePreferencesStore
 import com.personalos.app.data.security.UserSettingsState
 import com.personalos.app.ui.components.FilterChipRow
 import com.personalos.app.ui.components.ScreenTopHeader
@@ -22,6 +25,7 @@ import com.personalos.app.ui.components.rememberScreenListPadding
 import com.personalos.app.ui.theme.AppLanguage
 import com.personalos.app.ui.theme.AppThemeMode
 import com.personalos.app.ui.theme.semanticColors
+import kotlinx.coroutines.launch
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -42,7 +46,11 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val isAr = settings.language == AppLanguage.ARABIC
+    val isDark = isSystemInDarkTheme()
     val semantic = MaterialTheme.semanticColors
+    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
+    val liveSettings by prefsStore.settingsFlow.collectAsState(initial = settings)
+    val scope = rememberCoroutineScope()
 
     var backupPassphrase by remember { mutableStateOf("") }
     var gistIdInput by remember(settings.githubGistId) { mutableStateOf(settings.githubGistId) }
@@ -80,9 +88,9 @@ fun SettingsScreen(
             contentPadding = rememberScreenListPadding(hasFab = false),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Appearance & Language
+            // Appearance, Language & Global Card Theme
             item {
-                SettingsCard(title = if (isAr) "المظهر واللغة" else "Appearance & Language") {
+                SettingsCard(title = if (isAr) "المظهر واللغة وثيم البطاقات" else "Appearance, Language & Card Themes") {
                     Text(
                         text = if (isAr) "السمة" else "Theme",
                         style = MaterialTheme.typography.labelMedium,
@@ -120,6 +128,17 @@ fun SettingsScreen(
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
+                    ThemePresetStrip(
+                        title = if (isAr) "الثيم العام للبطاقات (12 ثيم)" else "Global Card Accent Theme (12 Presets)",
+                        selected = liveSettings.globalAccentTheme,
+                        isAr = isAr,
+                        isDark = isDark,
+                        onSelect = { preset ->
+                            scope.launch { prefsStore.setGlobalAccentTheme(preset) }
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -138,6 +157,36 @@ fun SettingsScreen(
                             shape = MaterialTheme.shapes.small
                         ) {
                             Text(if (isAr) "تطبيق" else "Apply")
+                        }
+                    }
+                }
+            }
+
+            // Trash Management
+            item {
+                SettingsCard(title = if (isAr) "سلة المهملات (Trash)" else "Trash & Deleted Items") {
+                    val count = liveSettings.trashItems.size
+                    Text(
+                        text = if (isAr) {
+                            "العناصر المحذوفة مؤقتاً: ${BidiUtils.isolateLtr("$count")} عنصر (يمكن استعادتها من شاشة الملاحظات أو المهام)."
+                        } else {
+                            "Soft-deleted items: $count (restore anytime from Notes or Tasks trash icon)."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (count > 0) {
+                        OutlinedButton(
+                            onClick = { scope.launch { prefsStore.clearTrash() } },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = semantic.error)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isAr) "إفراغ سلة المهملات نهائياً" else "Empty Trash Permanently",
+                                color = semantic.error
+                            )
                         }
                     }
                 }
@@ -293,7 +342,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Sample Data Loader (includes Goals & Habits)
+            // Sample Data Loader
             item {
                 SettingsCard(title = if (isAr) "بيانات تجريبية (تشمل الأهداف والعادات)" else "Sample Dataset (Goals, Habits & More)") {
                     Text(

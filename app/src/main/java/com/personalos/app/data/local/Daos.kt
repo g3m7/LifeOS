@@ -365,6 +365,9 @@ interface WalletDao {
     @Query("SELECT * FROM wallet_debts WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
     fun observeTrashedDebts(): Flow<List<WalletDebtEntity>>
 
+    @Query("SELECT * FROM wallet_debts WHERE isDeleted = 0")
+    suspend fun getAllDebtsOnce(): List<WalletDebtEntity>
+
     @Upsert
     suspend fun upsertDebt(debt: WalletDebtEntity)
 
@@ -389,6 +392,9 @@ interface WalletDao {
 
     @Query("SELECT * FROM wallet_bills WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
     fun observeTrashedBills(): Flow<List<WalletBillEntity>>
+
+    @Query("SELECT * FROM wallet_bills WHERE isDeleted = 0")
+    suspend fun getAllBillsOnce(): List<WalletBillEntity>
 
     @Upsert
     suspend fun upsertBill(bill: WalletBillEntity)

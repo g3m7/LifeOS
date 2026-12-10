@@ -1,55 +1,30 @@
 package com.personalos.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personalos.app.core.i18n.BidiUtils
 import com.personalos.app.data.local.TaskEntity
 import com.personalos.app.data.local.TaskPriority
+import com.personalos.app.data.security.CardThemePreset
+import com.personalos.app.data.security.SecurePreferencesStore
+import com.personalos.app.data.security.TrashedItemRecord
+import com.personalos.app.data.security.UserSettingsState
 import com.personalos.app.ui.TaskGroupKind
 import com.personalos.app.ui.TasksUiState
 import com.personalos.app.ui.components.EmptyStateCard
@@ -62,6 +37,7 @@ import com.personalos.app.ui.theme.AppLanguage
 import com.personalos.app.ui.theme.PillShape
 import com.personalos.app.ui.theme.TabularTextStyles
 import com.personalos.app.ui.theme.semanticColors
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 @Composable
@@ -76,20 +52,80 @@ fun TasksScreen(
     onDeleteTask: (TaskEntity) -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
+    val isDark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
+    val settings by prefsStore.settingsFlow.collectAsState(initial = UserSettingsState())
+    val scope = rememberCoroutineScope()
     val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showSheet by remember { mutableStateOf(false) }
+    var showPageThemePicker by remember { mutableStateOf(false) }
+    var showTrashSheet by remember { mutableStateOf(false) }
+    var itemThemeTarget by remember { mutableStateOf<TaskEntity?>(null) }
+
+    val taskTrashItems = remember(settings.trashItems) {
+        settings.trashItems.filter { it.type == "TASK" }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            ScreenTopHeader(
-                title = if (isAr) "المهام" else "Tasks",
-                subtitle = if (isAr) {
-                    "مجمّعة حسب الأولوية والموعد (${BidiUtils.isolateLtr(state.totalCount.toString())})"
-                } else {
-                    "Grouped with subtasks & quick reschedule (${state.totalCount})"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    ScreenTopHeader(
+                        title = if (isAr) "المهام" else "Tasks",
+                        subtitle = if (isAr) {
+                            "مجمّعة حسب الأولوية والموعد (${BidiUtils.isolateLtr(state.totalCount.toString())})"
+                        } else {
+                            "Grouped with subtasks & quick reschedule (${state.totalCount})"
+                        }
+                    )
                 }
-            )
+                Row(
+                    modifier = Modifier.padding(end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(onClick = { showPageThemePicker = !showPageThemePicker }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = if (isAr) "ثيم الصفحة" else "Page Theme",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    BadgedBox(
+                        badge = {
+                            if (taskTrashItems.isNotEmpty()) {
+                                Badge { Text("${taskTrashItems.size}") }
+                            }
+                        }
+                    ) {
+                        IconButton(onClick = { showTrashSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = if (isAr) "سلة المهملات" else "Trash",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showPageThemePicker) {
+                ThemePresetStrip(
+                    title = if (isAr) "ثيم صفحة المهام (12 ثيم)" else "Tasks Page Theme (12 Presets)",
+                    selected = settings.pageThemes["TASKS"] ?: CardThemePreset.DEFAULT,
+                    isAr = isAr,
+                    isDark = isDark,
+                    onSelect = { preset ->
+                        scope.launch { prefsStore.setPageTheme("TASKS", preset) }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
 
             FilterChipRow(
                 items = listOf<TaskPriority?>(null) + TaskPriority.entries,
@@ -135,17 +171,36 @@ fun TasksScreen(
                             TaskGroupHeader(kind = group.kind, count = group.items.size, isAr = isAr)
                         }
                         items(group.items, key = { it.id }) { task ->
+                            val resolvedTheme = settings.resolveThemeFor("TASKS", "task_${task.id}")
                             TaskCard(
                                 task = task,
+                                resolvedPreset = resolvedTheme,
+                                isDark = isDark,
                                 isAr = isAr,
                                 onToggleComplete = { onToggleComplete(task) },
                                 onToggleSubtask = { lineIdx -> onToggleSubtask(task, lineIdx) },
                                 onQuickReschedule = { due -> onQuickReschedule(task, due) },
+                                onPickTheme = { itemThemeTarget = task },
                                 onEdit = {
                                     editingTask = task
                                     showSheet = true
                                 },
-                                onDelete = { onDeleteTask(task) }
+                                onDelete = {
+                                    scope.launch {
+                                        prefsStore.moveToTrash(
+                                            TrashedItemRecord(
+                                                id = "task_${task.id}_${System.currentTimeMillis()}",
+                                                type = "TASK",
+                                                title = task.title,
+                                                body = task.notes,
+                                                tagsCsv = task.tagsCsv,
+                                                extraMeta = task.priority.name,
+                                                deletedAtEpochMillis = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                    onDeleteTask(task)
+                                }
                             )
                         }
                     }
@@ -170,14 +225,51 @@ fun TasksScreen(
     }
 
     if (showSheet) {
+        val currentItemPreset = editingTask?.let { settings.itemThemes["task_${it.id}"] } ?: CardThemePreset.DEFAULT
         TaskEditorBottomSheet(
             existing = editingTask,
+            initialTheme = currentItemPreset,
             isAr = isAr,
+            isDark = isDark,
             onDismiss = { showSheet = false },
-            onSave = { title, notes, priority, dueMillis, tags ->
+            onSave = { title, notes, priority, dueMillis, tags, chosenTheme ->
+                editingTask?.let { existing ->
+                    scope.launch { prefsStore.setItemTheme("task_${existing.id}", chosenTheme) }
+                }
                 onSaveTask(editingTask, title, notes, priority, dueMillis, tags)
                 showSheet = false
             }
+        )
+    }
+
+    itemThemeTarget?.let { target ->
+        ItemThemeDialog(
+            title = if (isAr) "ثيم المهمة: ${target.title}" else "Task Theme: ${target.title}",
+            selected = settings.itemThemes["task_${target.id}"] ?: CardThemePreset.DEFAULT,
+            isAr = isAr,
+            isDark = isDark,
+            onSelect = { preset ->
+                scope.launch { prefsStore.setItemTheme("task_${target.id}", preset) }
+                itemThemeTarget = null
+            },
+            onDismiss = { itemThemeTarget = null }
+        )
+    }
+
+    if (showTrashSheet) {
+        TrashModalSheet(
+            title = if (isAr) "سلة مهملات المهام" else "Tasks Trash",
+            items = taskTrashItems,
+            isAr = isAr,
+            onRestore = { rec ->
+                val prio = runCatching { TaskPriority.valueOf(rec.extraMeta) }.getOrDefault(TaskPriority.MEDIUM)
+                onSaveTask(null, rec.title, rec.body, prio, null, rec.tagsCsv)
+                scope.launch { prefsStore.removeFromTrash(rec.id) }
+            },
+            onDeleteForever = { rec ->
+                scope.launch { prefsStore.removeFromTrash(rec.id) }
+            },
+            onDismiss = { showTrashSheet = false }
         )
     }
 }
@@ -212,15 +304,21 @@ private fun TaskGroupHeader(kind: TaskGroupKind, count: Int, isAr: Boolean) {
 @Composable
 private fun TaskCard(
     task: TaskEntity,
+    resolvedPreset: CardThemePreset,
+    isDark: Boolean,
     isAr: Boolean,
     onToggleComplete: () -> Unit,
     onToggleSubtask: (Int) -> Unit,
     onQuickReschedule: (Long?) -> Unit,
+    onPickTheme: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val semantic = MaterialTheme.semanticColors
     var showRescheduleMenu by remember { mutableStateOf(false) }
+
+    val customColors = resolvedPreset.resolveColors(isDark)
+    val cardBorder = customColors?.third ?: MaterialTheme.colorScheme.outlineVariant
 
     val parsedLines = remember(task.notes) {
         task.notes.lines().mapIndexedNotNull { idx, raw ->
@@ -237,12 +335,20 @@ private fun TaskCard(
 
     Card(
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        colors = CardDefaults.cardColors(
+            containerColor = customColors?.first ?: MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, cardBorder)
     ) {
+        val bgModifier = if (customColors != null) {
+            Modifier.background(Brush.horizontalGradient(listOf(customColors.first, customColors.second)))
+        } else {
+            Modifier
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(bgModifier)
                 .clickable(onClick = onEdit)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -298,8 +404,8 @@ private fun TaskCard(
                 Box {
                     IconButton(onClick = { showRescheduleMenu = true }) {
                         Icon(
-                            Icons.Rounded.Schedule,
-                            contentDescription = if (isAr) "إعادة جدولة" else "Reschedule"
+                            Icons.Rounded.MoreVert,
+                            contentDescription = if (isAr) "خيارات" else "Options"
                         )
                     }
                     DropdownMenu(
@@ -307,6 +413,15 @@ private fun TaskCard(
                         onDismissRequest = { showRescheduleMenu = false }
                     ) {
                         val now = System.currentTimeMillis()
+                        DropdownMenuItem(
+                            text = { Text(if (isAr) "تغيير ثيم البطاقة" else "Card Theme") },
+                            leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                            onClick = {
+                                showRescheduleMenu = false
+                                onPickTheme()
+                            }
+                        )
+                        HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text(if (isAr) "+3 ساعات" else "In 3 hours") },
                             onClick = {
@@ -337,7 +452,7 @@ private fun TaskCard(
                         )
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text(if (isAr) "حذف" else "Delete", color = semantic.error) },
+                            text = { Text(if (isAr) "نقل للسلة" else "Move to Trash", color = semantic.error) },
                             onClick = {
                                 showRescheduleMenu = false
                                 onDelete()
@@ -404,21 +519,20 @@ private fun PriorityBadge(priority: TaskPriority, isAr: Boolean) {
 @Composable
 private fun TaskEditorBottomSheet(
     existing: TaskEntity?,
+    initialTheme: CardThemePreset,
     isAr: Boolean,
+    isDark: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, TaskPriority, Long?, String) -> Unit
+    onSave: (String, String, TaskPriority, Long?, String, CardThemePreset) -> Unit
 ) {
     var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
-    var subtasksText by remember(existing) {
-        mutableStateOf(existing?.notes ?: "[ ] ")
-    }
+    var subtasksText by remember(existing) { mutableStateOf(existing?.notes ?: "[ ] ") }
     var priority by remember(existing) { mutableStateOf(existing?.priority ?: TaskPriority.MEDIUM) }
     var dueOption by remember(existing) {
-        mutableIntStateOf(
-            if (existing?.dueAtEpochMillis == null) 0 else 1
-        )
+        mutableIntStateOf(if (existing?.dueAtEpochMillis == null) 0 else 1)
     }
     var tagsCsv by remember(existing) { mutableStateOf(existing?.tagsCsv ?: "") }
+    var chosenTheme by remember(existing, initialTheme) { mutableStateOf(initialTheme) }
 
     FormModalSheet(
         title = if (existing == null) {
@@ -437,7 +551,7 @@ private fun TaskEditorBottomSheet(
                 2 -> now + TimeUnit.DAYS.toMillis(1)
                 else -> now + TimeUnit.DAYS.toMillis(7)
             }
-            onSave(title, subtasksText, priority, resolvedDue, tagsCsv)
+            onSave(title, subtasksText, priority, resolvedDue, tagsCsv, chosenTheme)
         }
     ) {
         OutlinedTextField(
@@ -457,20 +571,14 @@ private fun TaskEditorBottomSheet(
             maxLines = 5,
             modifier = Modifier.fillMaxWidth()
         )
-        Text(
-            text = if (isAr) "الأولوية" else "Priority",
-            style = MaterialTheme.typography.labelMedium
-        )
+        Text(text = if (isAr) "الأولوية" else "Priority", style = MaterialTheme.typography.labelMedium)
         FilterChipRow(
             items = TaskPriority.entries,
             selected = priority,
             labelFor = { it.name },
             onSelect = { priority = it }
         )
-        Text(
-            text = if (isAr) "الموعد" else "Schedule",
-            style = MaterialTheme.typography.labelMedium
-        )
+        Text(text = if (isAr) "الموعد" else "Schedule", style = MaterialTheme.typography.labelMedium)
         FilterChipRow(
             items = listOf(0, 1, 2, 3),
             selected = dueOption,
@@ -491,6 +599,13 @@ private fun TaskEditorBottomSheet(
             shape = MaterialTheme.shapes.small,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
+        )
+        ThemePresetStrip(
+            title = if (isAr) "ثيم هذه المهمة" else "Task Card Theme",
+            selected = chosenTheme,
+            isAr = isAr,
+            isDark = isDark,
+            onSelect = { chosenTheme = it }
         )
     }
 }

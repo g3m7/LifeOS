@@ -3,6 +3,7 @@ package com.personalos.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,16 +34,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.personalos.app.data.security.CardThemePreset
+import com.personalos.app.data.security.SecurePreferencesStore
+import com.personalos.app.data.security.UserSettingsState
 import com.personalos.app.ui.navigation.LocalBottomContentPadding
+import com.personalos.app.ui.screens.paletteFor
 import com.personalos.app.ui.theme.PillShape
 import com.personalos.app.ui.theme.semanticColors
 
@@ -96,13 +105,31 @@ fun ScreenTopHeader(
 @Composable
 fun AccentGradientCard(
     modifier: Modifier = Modifier,
-    startColor: Color = MaterialTheme.semanticColors.cardGradientStart,
-    endColor: Color = MaterialTheme.semanticColors.cardGradientEnd,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    themePreset: CardThemePreset? = null,
+    startColor: Color? = null,
+    endColor: Color? = null,
+    borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val brush = Brush.linearGradient(colors = listOf(startColor, endColor))
+    val context = LocalContext.current
+    val isDark = isSystemInDarkTheme()
+    val semantic = MaterialTheme.semanticColors
+    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
+    val settings by prefsStore.settingsFlow.collectAsState(initial = UserSettingsState())
+
+    val activePreset = themePreset ?: settings.globalAccentTheme
+    val palette = if (activePreset != CardThemePreset.DEFAULT) {
+        paletteFor(activePreset, isDark)
+    } else {
+        null
+    }
+
+    val resolvedStart = startColor ?: palette?.startColor ?: semantic.cardGradientStart
+    val resolvedEnd = endColor ?: palette?.endColor ?: semantic.cardGradientEnd
+    val resolvedBorder = borderColor ?: palette?.borderColor ?: MaterialTheme.colorScheme.outlineVariant
+
+    val brush = Brush.linearGradient(colors = listOf(resolvedStart, resolvedEnd))
     val shape = MaterialTheme.shapes.medium
 
     if (onClick != null) {
@@ -110,7 +137,7 @@ fun AccentGradientCard(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            border = BorderStroke(1.dp, borderColor),
+            border = BorderStroke(1.dp, resolvedBorder),
             color = Color.Transparent
         ) {
             Column(
@@ -124,7 +151,7 @@ fun AccentGradientCard(
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            border = BorderStroke(1.dp, borderColor),
+            border = BorderStroke(1.dp, resolvedBorder),
             color = Color.Transparent
         ) {
             Column(
