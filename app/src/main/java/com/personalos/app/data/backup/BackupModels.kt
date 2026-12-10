@@ -57,8 +57,6 @@ data class ProjectBackupDto(
     val status: String,
     val progressPercent: Int,
     val deadlineEpochMillis: Long?,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long
@@ -77,8 +75,6 @@ data class TaskBackupDto(
     val reminderAtEpochMillis: Long?,
     val notificationId: Int,
     val tagsCsv: String,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long
@@ -94,8 +90,6 @@ data class ScheduleEventBackupDto(
     val endAtEpochMillis: Long,
     val isAllDay: Boolean,
     val reminderMinutesBefore: Int?,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long
 )
@@ -108,8 +102,6 @@ data class FocusSessionBackupDto(
     val actualMinutes: Int,
     val completed: Boolean,
     val linkedTaskId: String?,
-    val isSample: Boolean = false,
-    val deletedAtEpochMillis: Long? = null,
     val startedAtEpochMillis: Long,
     val endedAtEpochMillis: Long
 )
@@ -123,8 +115,6 @@ data class GoalBackupDto(
     val currentValue: Double,
     val targetDateEpochMillis: Long?,
     val isArchived: Boolean,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long
 )
@@ -139,8 +129,6 @@ data class HabitBackupDto(
     val reminderHour: Int?,
     val reminderMinute: Int?,
     val isArchived: Boolean,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long
 )
@@ -160,9 +148,10 @@ data class NoteBackupDto(
     val body: String,
     val tagsCsv: String,
     val isPinned: Boolean,
-    val themeId: String? = null,
+    val themeKey: String = "default",
+    val fontSizeSp: Float = 15f,
+    val lineHeightMultiplier: Float = 1.4f,
     val attachmentsJson: String = "[]",
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long
@@ -177,8 +166,6 @@ data class ResourceBackupDto(
     val tagsCsv: String,
     val progressPercent: Int,
     val isFavorite: Boolean,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long
 )
@@ -191,10 +178,7 @@ data class WalletAccountBackupDto(
     val kind: String,
     val balanceMinorUnits: Long,
     val currencyCode: String,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
-    val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long
 )
 
@@ -209,8 +193,6 @@ data class WalletTransactionBackupDto(
     val accountId: String? = null,
     val occurredAtEpochMillis: Long,
     val note: String,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null
 )
 
@@ -224,8 +206,6 @@ data class WalletDebtBackupDto(
     val dueAtEpochMillis: Long? = null,
     val isSettled: Boolean = false,
     val note: String = "",
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long
 )
@@ -239,10 +219,8 @@ data class WalletBillBackupDto(
     val dueAtEpochMillis: Long,
     val repeatRule: String = RepeatRule.MONTHLY.name,
     val isPaid: Boolean = false,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
-    val deletedAtEpochMillis: Long? = null,
-    val createdAtEpochMillis: Long
+    val linkedReminderId: String? = null,
+    val deletedAtEpochMillis: Long? = null
 )
 
 @Serializable
@@ -259,13 +237,11 @@ data class ReminderBackupDto(
     val linkedEntityType: String?,
     val linkedEntityId: String?,
     val lastTriggeredAtEpochMillis: Long?,
-    val themeId: String? = null,
-    val isSample: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long
 )
 
-// Mappers (Named arguments prevent positional mismatches across schema updates)
+// Mappers
 fun ProjectEntity.toDto() = ProjectBackupDto(
     id = id,
     title = title,
@@ -274,8 +250,6 @@ fun ProjectEntity.toDto() = ProjectBackupDto(
     status = status.name,
     progressPercent = progressPercent,
     deadlineEpochMillis = deadlineEpochMillis,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -289,8 +263,6 @@ fun ProjectBackupDto.toEntity() = ProjectEntity(
     status = ProjectStatus.valueOf(status),
     progressPercent = progressPercent,
     deadlineEpochMillis = deadlineEpochMillis,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -308,8 +280,6 @@ fun TaskEntity.toDto() = TaskBackupDto(
     reminderAtEpochMillis = reminderAtEpochMillis,
     notificationId = notificationId,
     tagsCsv = tagsCsv,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -327,8 +297,6 @@ fun TaskBackupDto.toEntity() = TaskEntity(
     reminderAtEpochMillis = reminderAtEpochMillis,
     notificationId = notificationId,
     tagsCsv = tagsCsv,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -343,8 +311,6 @@ fun ScheduleEventEntity.toDto() = ScheduleEventBackupDto(
     endAtEpochMillis = endAtEpochMillis,
     isAllDay = isAllDay,
     reminderMinutesBefore = reminderMinutesBefore,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -358,8 +324,6 @@ fun ScheduleEventBackupDto.toEntity() = ScheduleEventEntity(
     endAtEpochMillis = endAtEpochMillis,
     isAllDay = isAllDay,
     reminderMinutesBefore = reminderMinutesBefore,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -371,8 +335,6 @@ fun FocusSessionEntity.toDto() = FocusSessionBackupDto(
     actualMinutes = actualMinutes,
     completed = completed,
     linkedTaskId = linkedTaskId,
-    isSample = isSample,
-    deletedAtEpochMillis = deletedAtEpochMillis,
     startedAtEpochMillis = startedAtEpochMillis,
     endedAtEpochMillis = endedAtEpochMillis
 )
@@ -384,8 +346,6 @@ fun FocusSessionBackupDto.toEntity() = FocusSessionEntity(
     actualMinutes = actualMinutes,
     completed = completed,
     linkedTaskId = linkedTaskId,
-    isSample = isSample,
-    deletedAtEpochMillis = deletedAtEpochMillis,
     startedAtEpochMillis = startedAtEpochMillis,
     endedAtEpochMillis = endedAtEpochMillis
 )
@@ -398,8 +358,6 @@ fun GoalEntity.toDto() = GoalBackupDto(
     currentValue = currentValue,
     targetDateEpochMillis = targetDateEpochMillis,
     isArchived = isArchived,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -412,8 +370,6 @@ fun GoalBackupDto.toEntity() = GoalEntity(
     currentValue = currentValue,
     targetDateEpochMillis = targetDateEpochMillis,
     isArchived = isArchived,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -427,8 +383,6 @@ fun HabitEntity.toDto() = HabitBackupDto(
     reminderHour = reminderHour,
     reminderMinute = reminderMinute,
     isArchived = isArchived,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -442,8 +396,6 @@ fun HabitBackupDto.toEntity() = HabitEntity(
     reminderHour = reminderHour,
     reminderMinute = reminderMinute,
     isArchived = isArchived,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -468,9 +420,10 @@ fun NoteEntity.toDto() = NoteBackupDto(
     body = body,
     tagsCsv = tagsCsv,
     isPinned = isPinned,
-    themeId = themeId,
+    themeKey = themeKey,
+    fontSizeSp = fontSizeSp,
+    lineHeightMultiplier = lineHeightMultiplier,
     attachmentsJson = attachmentsJson,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -482,9 +435,10 @@ fun NoteBackupDto.toEntity() = NoteEntity(
     body = body,
     tagsCsv = tagsCsv,
     isPinned = isPinned,
-    themeId = themeId,
+    themeKey = themeKey,
+    fontSizeSp = fontSizeSp,
+    lineHeightMultiplier = lineHeightMultiplier,
     attachmentsJson = attachmentsJson,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -498,8 +452,6 @@ fun ResourceEntity.toDto() = ResourceBackupDto(
     tagsCsv = tagsCsv,
     progressPercent = progressPercent,
     isFavorite = isFavorite,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -512,8 +464,6 @@ fun ResourceBackupDto.toEntity() = ResourceEntity(
     tagsCsv = tagsCsv,
     progressPercent = progressPercent,
     isFavorite = isFavorite,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -525,10 +475,7 @@ fun WalletAccountEntity.toDto() = WalletAccountBackupDto(
     kind = kind.name,
     balanceMinorUnits = balanceMinorUnits,
     currencyCode = currencyCode,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
-    createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
 )
 
@@ -539,10 +486,7 @@ fun WalletAccountBackupDto.toEntity() = WalletAccountEntity(
     kind = runCatching { AccountKind.valueOf(kind) }.getOrDefault(AccountKind.CASH),
     balanceMinorUnits = balanceMinorUnits,
     currencyCode = currencyCode,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
-    createdAtEpochMillis = createdAtEpochMillis,
     updatedAtEpochMillis = updatedAtEpochMillis
 )
 
@@ -556,8 +500,6 @@ fun WalletTransactionEntity.toDto() = WalletTransactionBackupDto(
     accountId = accountId,
     occurredAtEpochMillis = occurredAtEpochMillis,
     note = note,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis
 )
 
@@ -571,8 +513,6 @@ fun WalletTransactionBackupDto.toEntity() = WalletTransactionEntity(
     accountId = accountId,
     occurredAtEpochMillis = occurredAtEpochMillis,
     note = note,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis
 )
 
@@ -585,8 +525,6 @@ fun WalletDebtEntity.toDto() = WalletDebtBackupDto(
     dueAtEpochMillis = dueAtEpochMillis,
     isSettled = isSettled,
     note = note,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -600,8 +538,6 @@ fun WalletDebtBackupDto.toEntity() = WalletDebtEntity(
     dueAtEpochMillis = dueAtEpochMillis,
     isSettled = isSettled,
     note = note,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -614,10 +550,8 @@ fun WalletBillEntity.toDto() = WalletBillBackupDto(
     dueAtEpochMillis = dueAtEpochMillis,
     repeatRule = repeatRule.name,
     isPaid = isPaid,
-    themeId = themeId,
-    isSample = isSample,
-    deletedAtEpochMillis = deletedAtEpochMillis,
-    createdAtEpochMillis = createdAtEpochMillis
+    linkedReminderId = linkedReminderId,
+    deletedAtEpochMillis = deletedAtEpochMillis
 )
 
 fun WalletBillBackupDto.toEntity() = WalletBillEntity(
@@ -628,10 +562,8 @@ fun WalletBillBackupDto.toEntity() = WalletBillEntity(
     dueAtEpochMillis = dueAtEpochMillis,
     repeatRule = runCatching { RepeatRule.valueOf(repeatRule) }.getOrDefault(RepeatRule.MONTHLY),
     isPaid = isPaid,
-    themeId = themeId,
-    isSample = isSample,
-    deletedAtEpochMillis = deletedAtEpochMillis,
-    createdAtEpochMillis = createdAtEpochMillis
+    linkedReminderId = linkedReminderId,
+    deletedAtEpochMillis = deletedAtEpochMillis
 )
 
 fun ReminderEntity.toDto() = ReminderBackupDto(
@@ -647,8 +579,6 @@ fun ReminderEntity.toDto() = ReminderBackupDto(
     linkedEntityType = linkedEntityType,
     linkedEntityId = linkedEntityId,
     lastTriggeredAtEpochMillis = lastTriggeredAtEpochMillis,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
@@ -666,8 +596,6 @@ fun ReminderBackupDto.toEntity() = ReminderEntity(
     linkedEntityType = linkedEntityType,
     linkedEntityId = linkedEntityId,
     lastTriggeredAtEpochMillis = lastTriggeredAtEpochMillis,
-    themeId = themeId,
-    isSample = isSample,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
 )
