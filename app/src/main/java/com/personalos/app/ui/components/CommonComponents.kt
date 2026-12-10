@@ -105,31 +105,13 @@ fun ScreenTopHeader(
 @Composable
 fun AccentGradientCard(
     modifier: Modifier = Modifier,
-    themePreset: CardThemePreset? = null,
-    startColor: Color? = null,
-    endColor: Color? = null,
-    borderColor: Color? = null,
+    startColor: Color = MaterialTheme.semanticColors.cardGradientStart,
+    endColor: Color = MaterialTheme.semanticColors.cardGradientEnd,
+    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
-    val semantic = MaterialTheme.semanticColors
-    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
-    val settings by prefsStore.settingsFlow.collectAsState(initial = UserSettingsState())
-
-    val activePreset = themePreset ?: settings.globalAccentTheme
-    val palette = if (activePreset != CardThemePreset.DEFAULT) {
-        paletteFor(activePreset, isDark)
-    } else {
-        null
-    }
-
-    val resolvedStart = startColor ?: palette?.startColor ?: semantic.cardGradientStart
-    val resolvedEnd = endColor ?: palette?.endColor ?: semantic.cardGradientEnd
-    val resolvedBorder = borderColor ?: palette?.borderColor ?: MaterialTheme.colorScheme.outlineVariant
-
-    val brush = Brush.linearGradient(colors = listOf(resolvedStart, resolvedEnd))
+    val brush = Brush.linearGradient(colors = listOf(startColor, endColor))
     val shape = MaterialTheme.shapes.medium
 
     if (onClick != null) {
@@ -137,7 +119,7 @@ fun AccentGradientCard(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            border = BorderStroke(1.dp, resolvedBorder),
+            border = BorderStroke(1.dp, borderColor),
             color = Color.Transparent
         ) {
             Column(
@@ -151,7 +133,7 @@ fun AccentGradientCard(
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = shape,
-            border = BorderStroke(1.dp, resolvedBorder),
+            border = BorderStroke(1.dp, borderColor),
             color = Color.Transparent
         ) {
             Column(
