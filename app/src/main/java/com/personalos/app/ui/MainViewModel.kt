@@ -3,6 +3,7 @@ package com.personalos.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.personalos.app.core.scheduler.AndroidReminderScheduler
 import com.personalos.app.core.scheduler.ReminderScheduler
 import com.personalos.app.data.backup.BackupRepository
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.InputStream
 import java.io.OutputStream
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -68,6 +68,16 @@ data class RemindersUiState(
     val overdueCount: Int = 0
 )
 
+enum class TrashItemKind { TASK, PROJECT, EVENT, GOAL, HABIT, NOTE, RESOURCE, WALLET_ACCOUNT, WALLET_TX, WALLET_DEBT, WALLET_BILL, REMINDER }
+
+data class TrashItemUi(
+    val id: String,
+    val kind: TrashItemKind,
+    val title: String,
+    val subtitle: String,
+    val deletedAtEpochMillis: Long
+)
+
 data class BackupFeedback(
     val message: String,
     val isError: Boolean = false
@@ -84,6 +94,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reminderScheduler = reminderScheduler
     )
 
+    init {
+        viewModelScope.launch {
+            purgeExpiredTrashItems()
+        }
+    }
+
     val settingsState: StateFlow<UserSettingsState> = preferencesStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettingsState())
 
@@ -96,7 +112,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _feedback = MutableSharedFlow<BackupFeedback>(extraBufferCapacity = 4)
     val feedback: SharedFlow<BackupFeedback> = _feedback.asSharedFlow()
 
-    // Filter states
     private val taskPriorityFilter = MutableStateFlow<TaskPriority?>(null)
     private val noteFilter = MutableStateFlow(NoteFilterKind.ALL)
     private val noteTagFilter = MutableStateFlow<String?>(null)
@@ -119,7 +134,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         database.scheduleDao().observeBetween(dayStartMillis, dayEndMillis),
         database.reminderDao().observeAll(),
         database.focusDao().observeTodayMinutes(dayStartMillis),
-        database.walletDao().observeNetBalanceMinor(),
+        database.walletDao().observeAccountsTotalMinor(),
         settingsState,
         database.habitDao().observeHabits(),
         database.habitDao().observeLogsForDay(todayEpochDay),
@@ -132,7 +147,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         @Suppress("UNCHECKED_CAST")
         val allReminders = values[2] as List<ReminderEntity>
         val focusMinutes = values[3] as Int
-        val netBalance = values[4] as Long
+        val accountsTotal = values[4] as Long
         val settings = values[5] as UserSettingsState
         @Suppress("UNCHECKED_CAST")
         val habits = values[6] as List<HabitEntity>
@@ -151,7 +166,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             todayEvents = todayEvents,
             pendingReminders = activeReminders,
             todayFocusMinutes = focusMinutes,
-            netBalanceMinor = netBalance,
+            netBalanceMinor = accountsTotal,
             currencyCode = settings.currencyCode,
             habits = habits,
             completedHabitIdsToday = todayLogs.map { it.habitId }.toSet(),
@@ -260,7 +275,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RemindersUiState())
 
-    // Live flows for secondary section shells
+    // Live flows for all sections
     val projectsFlow = database.projectDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val scheduleFlow = database.scheduleDao().observeAll()
@@ -275,13 +290,314 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val resourcesFlow = database.resourceDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // Wallet flows
+    val walletAccountsFlow = database.walletDao().observeAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val walletTransactionsFlow = database.walletDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val walletBalanceFlow = database.walletDao().observeNetBalanceMinor()
+    val walletDebtsFlow = database.walletDao().observeDebts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val walletBillsFlow = database.walletDao().observeBills()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val walletBalanceFlow = database.walletDao().observeAccountsTotalMinor()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    // Unified Trash flow across all sections
+    val trashItemsFlow: StateFlow<List<TrashItemUi>> = combine(
+        database.taskDao().observeTrashed(),
+        database.projectDao().observeTrashed(),
+        database.scheduleDao().observeTrashed(),
+        database.goalDao().observeTrashed(),
+        database.habitDao().observeTrashed(),
+        database.noteDao().observeTrashed(),
+        database.resourceDao().observeTrashed(),
+        database.walletDao().observeTrashedAccounts(),
+        database.walletDao().observeTrashedTransactions(),
+        database.walletDao().observeTrashedDebts(),
+        database.walletDao().observeTrashedBills(),
+        database.reminderDao().observeTrashed()
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val tasks = (values[0] as List<TaskEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.TASK, it.title, "المهام", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val projects = (values[1] as List<ProjectEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.PROJECT, it.title, "المشاريع", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val events = (values[2] as List<ScheduleEventEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.EVENT, it.title, "الجدول", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val goals = (values[3] as List<GoalEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.GOAL, it.title, "الأهداف", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val habits = (values[4] as List<HabitEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.HABIT, it.title, "العادات", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val notes = (values[5] as List<NoteEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.NOTE, it.title, "الملاحظات", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val resources = (values[6] as List<ResourceEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.RESOURCE, it.title, "المصادر", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val accounts = (values[7] as List<WalletAccountEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.WALLET_ACCOUNT, it.name, "حسابات المحفظة", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val txs = (values[8] as List<WalletTransactionEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.WALLET_TX, it.title, "معاملات المحفظة", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val debts = (values[9] as List<WalletDebtEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.WALLET_DEBT, it.personOrEntity, "ديون المحفظة", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val bills = (values[10] as List<WalletBillEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.WALLET_BILL, it.title, "فواتير المحفظة", it.deletedAtEpochMillis ?: 0L)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val reminders = (values[11] as List<ReminderEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.REMINDER, it.title, "التنبيهات", it.deletedAtEpochMillis ?: 0L)
+        }
+
+        (tasks + projects + events + goals + habits + notes + resources + accounts + txs + debts + bills + reminders)
+            .sortedByDescending { it.deletedAtEpochMillis }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun navigateTo(destination: Destination) {
         _currentDestination.value = destination
+    }
+
+    // --- Soft Delete, Restore & Auto-Purge (TTL = 30 days) ---
+    fun moveToTrash(kind: TrashItemKind, id: String) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            when (kind) {
+                TrashItemKind.TASK -> database.taskDao().moveToTrash(id, now)
+                TrashItemKind.PROJECT -> database.projectDao().moveToTrash(id, now)
+                TrashItemKind.EVENT -> database.scheduleDao().moveToTrash(id, now)
+                TrashItemKind.GOAL -> database.goalDao().moveToTrash(id, now)
+                TrashItemKind.HABIT -> database.habitDao().moveToTrash(id, now)
+                TrashItemKind.NOTE -> database.noteDao().moveToTrash(id, now)
+                TrashItemKind.RESOURCE -> database.resourceDao().moveToTrash(id, now)
+                TrashItemKind.WALLET_ACCOUNT -> database.walletDao().moveAccountToTrash(id, now)
+                TrashItemKind.WALLET_TX -> database.walletDao().moveTransactionToTrash(id, now)
+                TrashItemKind.WALLET_DEBT -> database.walletDao().moveDebtToTrash(id, now)
+                TrashItemKind.WALLET_BILL -> database.walletDao().moveBillToTrash(id, now)
+                TrashItemKind.REMINDER -> {
+                    reminderScheduler.cancelReminder(id, id.hashCode())
+                    database.reminderDao().moveToTrash(id, now)
+                }
+            }
+        }
+    }
+
+    fun restoreFromTrash(kind: TrashItemKind, id: String) {
+        viewModelScope.launch {
+            when (kind) {
+                TrashItemKind.TASK -> database.taskDao().restoreFromTrash(id)
+                TrashItemKind.PROJECT -> database.projectDao().restoreFromTrash(id)
+                TrashItemKind.EVENT -> database.scheduleDao().restoreFromTrash(id)
+                TrashItemKind.GOAL -> database.goalDao().restoreFromTrash(id)
+                TrashItemKind.HABIT -> database.habitDao().restoreFromTrash(id)
+                TrashItemKind.NOTE -> database.noteDao().restoreFromTrash(id)
+                TrashItemKind.RESOURCE -> database.resourceDao().restoreFromTrash(id)
+                TrashItemKind.WALLET_ACCOUNT -> database.walletDao().restoreAccountFromTrash(id)
+                TrashItemKind.WALLET_TX -> database.walletDao().restoreTransactionFromTrash(id)
+                TrashItemKind.WALLET_DEBT -> database.walletDao().restoreDebtFromTrash(id)
+                TrashItemKind.WALLET_BILL -> database.walletDao().restoreBillFromTrash(id)
+                TrashItemKind.REMINDER -> database.reminderDao().restoreFromTrash(id)
+            }
+        }
+    }
+
+    suspend fun purgeExpiredTrashItems(retentionDays: Long = 30L) {
+        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(retentionDays)
+        database.withTransaction {
+            database.taskDao().purgeExpiredTrash(cutoff)
+            database.projectDao().purgeExpiredTrash(cutoff)
+            database.scheduleDao().purgeExpiredTrash(cutoff)
+            database.goalDao().purgeExpiredTrash(cutoff)
+            database.habitDao().purgeExpiredTrash(cutoff)
+            database.noteDao().purgeExpiredTrash(cutoff)
+            database.resourceDao().purgeExpiredTrash(cutoff)
+            database.walletDao().purgeExpiredAccounts(cutoff)
+            database.walletDao().purgeExpiredTransactions(cutoff)
+            database.walletDao().purgeExpiredDebts(cutoff)
+            database.walletDao().purgeExpiredBills(cutoff)
+            database.reminderDao().purgeExpiredTrash(cutoff)
+        }
+    }
+
+    // --- Wallet actions (Persistent Room Transactions) ---
+    fun saveWalletAccount(existing: WalletAccountEntity?, name: String, subtitle: String, kind: AccountKind, balanceMinorUnits: Long, currencyCode: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val entity = existing?.copy(
+                name = name.trim(),
+                subtitle = subtitle.trim(),
+                kind = kind,
+                balanceMinorUnits = balanceMinorUnits,
+                currencyCode = currencyCode,
+                updatedAtEpochMillis = now
+            ) ?: WalletAccountEntity(
+                name = name.trim(),
+                subtitle = subtitle.trim(),
+                kind = kind,
+                balanceMinorUnits = balanceMinorUnits,
+                currencyCode = currencyCode,
+                updatedAtEpochMillis = now
+            )
+            database.walletDao().upsertAccount(entity)
+        }
+    }
+
+    fun deleteWalletAccount(account: WalletAccountEntity) {
+        moveToTrash(TrashItemKind.WALLET_ACCOUNT, account.id)
+    }
+
+    fun saveWalletTransaction(
+        existing: WalletTransactionEntity?,
+        title: String,
+        amountMinorUnits: Long,
+        currencyCode: String,
+        type: TransactionType,
+        category: String,
+        accountId: String?,
+        note: String
+    ) {
+        if (title.isBlank() || amountMinorUnits <= 0L) return
+        viewModelScope.launch {
+            database.withTransaction {
+                val now = System.currentTimeMillis()
+                val accounts = database.walletDao().getAllAccountsOnce()
+
+                // Reverse old effect if editing
+                if (existing?.accountId != null) {
+                    accounts.find { it.id == existing.accountId }?.let { oldAcc ->
+                        val reverted = if (existing.type == TransactionType.INCOME) {
+                            oldAcc.balanceMinorUnits - existing.amountMinorUnits
+                        } else {
+                            oldAcc.balanceMinorUnits + existing.amountMinorUnits
+                        }
+                        database.walletDao().upsertAccount(oldAcc.copy(balanceMinorUnits = reverted, updatedAtEpochMillis = now))
+                    }
+                }
+
+                val entity = existing?.copy(
+                    title = title.trim(),
+                    amountMinorUnits = amountMinorUnits,
+                    currencyCode = currencyCode,
+                    type = type,
+                    category = category.trim().ifEmpty { "General" },
+                    accountId = accountId,
+                    note = note.trim()
+                ) ?: WalletTransactionEntity(
+                    title = title.trim(),
+                    amountMinorUnits = amountMinorUnits,
+                    currencyCode = currencyCode,
+                    type = type,
+                    category = category.trim().ifEmpty { "General" },
+                    accountId = accountId,
+                    occurredAtEpochMillis = now,
+                    note = note.trim()
+                )
+                database.walletDao().upsert(entity)
+
+                // Apply new effect to target account
+                if (accountId != null) {
+                    database.walletDao().getAllAccountsOnce().find { it.id == accountId }?.let { targetAcc ->
+                        val updatedBalance = if (type == TransactionType.INCOME) {
+                            targetAcc.balanceMinorUnits + amountMinorUnits
+                        } else {
+                            targetAcc.balanceMinorUnits - amountMinorUnits
+                        }
+                        database.walletDao().upsertAccount(targetAcc.copy(balanceMinorUnits = updatedBalance, updatedAtEpochMillis = now))
+                    }
+                }
+            }
+        }
+    }
+
+    fun deleteWalletTransaction(tx: WalletTransactionEntity) {
+        viewModelScope.launch {
+            database.withTransaction {
+                val now = System.currentTimeMillis()
+                if (tx.accountId != null) {
+                    database.walletDao().getAllAccountsOnce().find { it.id == tx.accountId }?.let { acc ->
+                        val reverted = if (tx.type == TransactionType.INCOME) {
+                            acc.balanceMinorUnits - tx.amountMinorUnits
+                        } else {
+                            acc.balanceMinorUnits + tx.amountMinorUnits
+                        }
+                        database.walletDao().upsertAccount(acc.copy(balanceMinorUnits = reverted, updatedAtEpochMillis = now))
+                    }
+                }
+                database.walletDao().moveTransactionToTrash(tx.id, now)
+            }
+        }
+    }
+
+    fun saveWalletDebt(existing: WalletDebtEntity?, person: String, amountMinorUnits: Long, currencyCode: String, kind: DebtKind, dueAtEpochMillis: Long?, isSettled: Boolean, note: String) {
+        if (person.isBlank()) return
+        viewModelScope.launch {
+            val entity = existing?.copy(
+                personOrEntity = person.trim(),
+                amountMinorUnits = amountMinorUnits,
+                currencyCode = currencyCode,
+                kind = kind,
+                dueAtEpochMillis = dueAtEpochMillis,
+                isSettled = isSettled,
+                note = note.trim()
+            ) ?: WalletDebtEntity(
+                personOrEntity = person.trim(),
+                amountMinorUnits = amountMinorUnits,
+                currencyCode = currencyCode,
+                kind = kind,
+                dueAtEpochMillis = dueAtEpochMillis,
+                isSettled = isSettled,
+                note = note.trim()
+            )
+            database.walletDao().upsertDebt(entity)
+        }
+    }
+
+    fun deleteWalletDebt(debt: WalletDebtEntity) {
+        moveToTrash(TrashItemKind.WALLET_DEBT, debt.id)
+    }
+
+    fun saveWalletBill(existing: WalletBillEntity?, title: String, amountMinorUnits: Long, currencyCode: String, dueAtEpochMillis: Long, repeatRule: RepeatRule, isPaid: Boolean) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            val entity = existing?.copy(
+                title = title.trim(),
+                amountMinorUnits = amountMinorUnits,
+                currencyCode = currencyCode,
+                dueAtEpochMillis = dueAtEpochMillis,
+                repeatRule = repeatRule,
+                isPaid = isPaid
+            ) ?: WalletBillEntity(
+                title = title.trim(),
+                amountMinorUnits = amountMinorUnits,
+                currencyCode = currencyCode,
+                dueAtEpochMillis = dueAtEpochMillis,
+                repeatRule = repeatRule,
+                isPaid = isPaid
+            )
+            database.walletDao().upsertBill(entity)
+        }
+    }
+
+    fun deleteWalletBill(bill: WalletBillEntity) {
+        moveToTrash(TrashItemKind.WALLET_BILL, bill.id)
     }
 
     // --- Task actions ---
@@ -366,10 +682,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTask(task: TaskEntity) {
-        viewModelScope.launch { database.taskDao().delete(task) }
+        moveToTrash(TrashItemKind.TASK, task.id)
     }
 
-    // --- Note actions ---
+    // --- Note actions (Rich text + themes + attachments ready) ---
     fun setNoteFilter(filter: NoteFilterKind) {
         noteFilter.value = filter
     }
@@ -415,7 +731,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         title: String,
         body: String,
         tagsCsv: String,
-        isPinned: Boolean
+        isPinned: Boolean,
+        themeKey: String = existing?.themeKey ?: "default",
+        fontSizeSp: Float = existing?.fontSizeSp ?: 15f,
+        lineHeightMultiplier: Float = existing?.lineHeightMultiplier ?: 1.4f,
+        attachmentsJson: String = existing?.attachmentsJson ?: "[]"
     ) {
         if (title.isBlank() && body.isBlank()) return
         viewModelScope.launch {
@@ -425,12 +745,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 body = body.trimEnd(),
                 tagsCsv = tagsCsv.trim(),
                 isPinned = isPinned,
+                themeKey = themeKey,
+                fontSizeSp = fontSizeSp,
+                lineHeightMultiplier = lineHeightMultiplier,
+                attachmentsJson = attachmentsJson,
                 updatedAtEpochMillis = now
             ) ?: NoteEntity(
                 title = title.trim().ifEmpty { "Untitled" },
                 body = body.trimEnd(),
                 tagsCsv = tagsCsv.trim(),
                 isPinned = isPinned,
+                themeKey = themeKey,
+                fontSizeSp = fontSizeSp,
+                lineHeightMultiplier = lineHeightMultiplier,
+                attachmentsJson = attachmentsJson,
                 createdAtEpochMillis = now,
                 updatedAtEpochMillis = now
             )
@@ -439,10 +767,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteNote(note: NoteEntity) {
-        viewModelScope.launch { database.noteDao().delete(note) }
+        moveToTrash(TrashItemKind.NOTE, note.id)
     }
 
-    // --- Reminder actions ---
+    // --- Reminder actions (Unified Notification Center across all sections) ---
     fun setReminderFilter(filter: ReminderFilterKind) {
         reminderFilter.value = filter
     }
@@ -502,7 +830,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         title: String,
         body: String,
         triggerAtEpochMillis: Long,
-        repeatRule: RepeatRule
+        repeatRule: RepeatRule,
+        linkedEntityType: String? = existing?.linkedEntityType,
+        linkedEntityId: String? = existing?.linkedEntityId
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -511,6 +841,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 body = body.trim(),
                 triggerAtEpochMillis = triggerAtEpochMillis,
                 repeatRule = repeatRule,
+                linkedEntityType = linkedEntityType,
+                linkedEntityId = linkedEntityId,
                 isCompleted = false,
                 isEnabled = true
             ) ?: ReminderEntity(
@@ -519,6 +851,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 body = body.trim(),
                 triggerAtEpochMillis = triggerAtEpochMillis,
                 repeatRule = repeatRule,
+                linkedEntityType = linkedEntityType,
+                linkedEntityId = linkedEntityId,
                 isExactAlarm = true,
                 isEnabled = true,
                 isCompleted = false
@@ -535,10 +869,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteReminder(reminder: ReminderEntity) {
-        viewModelScope.launch {
-            reminderScheduler.cancelReminder(reminder.id, reminder.notificationId)
-            database.reminderDao().delete(reminder)
-        }
+        moveToTrash(TrashItemKind.REMINDER, reminder.id)
     }
 
     // --- Quick Habit & Focus actions ---
@@ -618,9 +949,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SampleDataSeeder.loadSampleData(
                 database = database,
                 reminderScheduler = reminderScheduler,
-                replaceExisting = replaceExisting
+                replaceExisting = replaceExisting,
+                context = getApplication()
             )
-            _feedback.tryEmit(BackupFeedback("Sample data (including Goals & Habits) loaded"))
+            _feedback.tryEmit(BackupFeedback("Sample data loaded"))
+        }
+    }
+
+    fun clearAllDemoOrUserData() {
+        viewModelScope.launch {
+            SampleDataSeeder.clearAllUserData(database = database, context = getApplication())
+            _feedback.tryEmit(BackupFeedback("All data cleared cleanly"))
         }
     }
 

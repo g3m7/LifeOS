@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +36,7 @@ import com.personalos.app.ui.screens.TasksScreen
 import com.personalos.app.ui.screens.TodayScreen
 import com.personalos.app.ui.screens.WalletScreen
 import com.personalos.app.ui.screens.WorkspaceHubTab
+import com.personalos.app.ui.theme.AppLanguage
 import com.personalos.app.ui.theme.PersonalOsTheme
 
 @Composable
@@ -46,10 +49,9 @@ fun AppScaffold(viewModel: MainViewModel) {
     val tasksState by viewModel.tasksUiState.collectAsStateWithLifecycle()
     val notesState by viewModel.notesUiState.collectAsStateWithLifecycle()
     val remindersState by viewModel.remindersUiState.collectAsStateWithLifecycle()
-    val walletTransactions by viewModel.walletTransactionsFlow.collectAsStateWithLifecycle()
-    val walletBalance by viewModel.walletBalanceFlow.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val isAr = settings.language == AppLanguage.ARABIC
 
     LaunchedEffect(viewModel) {
         viewModel.feedback.collect { fb ->
@@ -148,11 +150,17 @@ fun AppScaffold(viewModel: MainViewModel) {
                         )
 
                         Destination.WALLET -> WalletScreen(
-                            transactions = walletTransactions,
-                            netBalanceMinor = walletBalance,
-                            currencyCode = settings.currencyCode,
-                            language = settings.language,
-                            onLoadSample = { viewModel.loadSampleDataset(replaceExisting = false) }
+                            viewModel = viewModel,
+                            onShowUndoSnackbar = { label, onUndo ->
+                                val result = snackbarHostState.showSnackbar(
+                                    message = if (isAr) "تم نقل \"$label\" إلى سلة المهملات" else "Moved \"$label\" to Trash",
+                                    actionLabel = if (isAr) "تراجع" else "Undo",
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    onUndo()
+                                }
+                            }
                         )
 
                         Destination.REMINDERS -> RemindersScreen(

@@ -1,5 +1,6 @@
 package com.personalos.app.data.local
 
+import android.content.Context
 import androidx.room.withTransaction
 import com.personalos.app.core.scheduler.ReminderScheduler
 import java.time.LocalDate
@@ -8,11 +9,51 @@ import java.util.concurrent.TimeUnit
 
 object SampleDataSeeder {
 
+    private const val PREFS_NAME = "personal_os_seed_prefs"
+    private const val KEY_HAS_SEEDED_ONCE = "has_seeded_initial_data_v2"
+
+    fun hasCompletedInitialSeed(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_HAS_SEEDED_ONCE, false)
+    }
+
+    private fun markInitialSeedCompleted(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HAS_SEEDED_ONCE, true)
+            .apply()
+    }
+
+    suspend fun clearAllUserData(database: AppDatabase, context: Context? = null) {
+        database.withTransaction {
+            database.habitDao().clearAllLogs()
+            database.habitDao().clearAllHabits()
+            database.taskDao().clearAll()
+            database.projectDao().clearAll()
+            database.scheduleDao().clearAll()
+            database.focusDao().clearAll()
+            database.goalDao().clearAll()
+            database.noteDao().clearAll()
+            database.resourceDao().clearAll()
+            database.walletDao().clearAll()
+            database.walletDao().clearAllAccounts()
+            database.walletDao().clearAllDebts()
+            database.walletDao().clearAllBills()
+            database.reminderDao().clearAll()
+        }
+        context?.let { markInitialSeedCompleted(it) }
+    }
+
     suspend fun loadSampleData(
         database: AppDatabase,
         reminderScheduler: ReminderScheduler? = null,
-        replaceExisting: Boolean = false
+        replaceExisting: Boolean = false,
+        context: Context? = null
     ) {
+        if (!replaceExisting && context != null && hasCompletedInitialSeed(context)) {
+            return
+        }
+
         val now = System.currentTimeMillis()
         val hourMs = TimeUnit.HOURS.toMillis(1)
         val dayMs = TimeUnit.DAYS.toMillis(1)
@@ -33,12 +74,17 @@ object SampleDataSeeder {
                 database.noteDao().clearAll()
                 database.resourceDao().clearAll()
                 database.walletDao().clearAll()
+                database.walletDao().clearAllAccounts()
+                database.walletDao().clearAllDebts()
+                database.walletDao().clearAllBills()
                 database.reminderDao().clearAll()
             } else if (
                 database.taskDao().getAllOnce().isNotEmpty() ||
                 database.goalDao().getAllOnce().isNotEmpty() ||
-                database.habitDao().getAllHabitsOnce().isNotEmpty()
+                database.habitDao().getAllHabitsOnce().isNotEmpty() ||
+                database.walletDao().getAllAccountsOnce().isNotEmpty()
             ) {
+                context?.let { markInitialSeedCompleted(it) }
                 return@withTransaction
             }
 
@@ -208,16 +254,8 @@ object SampleDataSeeder {
 
             database.habitDao().insertAllLogs(
                 listOf(
-                    HabitLogEntity(
-                        id = "sample-hlog-1",
-                        habitId = habitReadId,
-                        epochDay = todayEpochDay
-                    ),
-                    HabitLogEntity(
-                        id = "sample-hlog-2",
-                        habitId = habitReadId,
-                        epochDay = todayEpochDay - 1
-                    )
+                    HabitLogEntity(id = "sample-hlog-1", habitId = habitReadId, epochDay = todayEpochDay),
+                    HabitLogEntity(id = "sample-hlog-2", habitId = habitReadId, epochDay = todayEpochDay - 1)
                 )
             )
 
@@ -229,6 +267,7 @@ object SampleDataSeeder {
                         body = "Focus on high-yield past papers first.\n- [x] Export formula sheet\n- [ ] Time 2 mock exams\n- [ ] Pack water & backup pen",
                         tagsCsv = "study,exams",
                         isPinned = true,
+                        themeKey = "mint",
                         updatedAtEpochMillis = now - 30 * 60_000L
                     ),
                     NoteEntity(
@@ -237,6 +276,7 @@ object SampleDataSeeder {
                         body = "- [x] Keystore AES-GCM for local PAT\n- [x] PBKDF2 210k iterations for JSON backup\n- [ ] Add biometric gate in v1.1",
                         tagsCsv = "android,crypto",
                         isPinned = false,
+                        themeKey = "sky",
                         updatedAtEpochMillis = now - 3 * hourMs
                     ),
                     NoteEntity(
@@ -245,6 +285,7 @@ object SampleDataSeeder {
                         body = "تأكد دائماً من عزل الأرقام والوسوم:\n- [x] استخدام LRI/PDI للعملات\n- [ ] مراجعة التواريخ في التنبيهات",
                         tagsCsv = "design,rtl",
                         isPinned = false,
+                        themeKey = "amber",
                         updatedAtEpochMillis = now - dayMs
                     )
                 )
@@ -273,6 +314,35 @@ object SampleDataSeeder {
                 )
             )
 
+            database.walletDao().insertAllAccounts(
+                listOf(
+                    WalletAccountEntity(
+                        id = "sample-acc-bank",
+                        name = "الحساب البنكي",
+                        subtitle = "بنك • حساب رئيسي",
+                        kind = AccountKind.BANK,
+                        balanceMinorUnits = 773000,
+                        currencyCode = "EGP"
+                    ),
+                    WalletAccountEntity(
+                        id = "sample-acc-cash",
+                        name = "النقدي",
+                        subtitle = "نقدي",
+                        kind = AccountKind.CASH,
+                        balanceMinorUnits = 120000,
+                        currencyCode = "EGP"
+                    ),
+                    WalletAccountEntity(
+                        id = "sample-acc-vodafone",
+                        name = "فودافون كاش",
+                        subtitle = "محفظة إلكترونية",
+                        kind = AccountKind.MOBILE_WALLET,
+                        balanceMinorUnits = 85000,
+                        currencyCode = "EGP"
+                    )
+                )
+            )
+
             database.walletDao().insertAll(
                 listOf(
                     WalletTransactionEntity(
@@ -282,6 +352,7 @@ object SampleDataSeeder {
                         currencyCode = "EGP",
                         type = TransactionType.INCOME,
                         category = "Work",
+                        accountId = "sample-acc-bank",
                         occurredAtEpochMillis = now - 2 * dayMs
                     ),
                     WalletTransactionEntity(
@@ -291,6 +362,7 @@ object SampleDataSeeder {
                         currencyCode = "EGP",
                         type = TransactionType.EXPENSE,
                         category = "Study",
+                        accountId = "sample-acc-bank",
                         occurredAtEpochMillis = now - dayMs
                     ),
                     WalletTransactionEntity(
@@ -300,7 +372,43 @@ object SampleDataSeeder {
                         currencyCode = "EGP",
                         type = TransactionType.EXPENSE,
                         category = "Daily",
+                        accountId = "sample-acc-cash",
                         occurredAtEpochMillis = now - 4 * hourMs
+                    )
+                )
+            )
+
+            database.walletDao().insertAllDebts(
+                listOf(
+                    WalletDebtEntity(
+                        id = "sample-debt-1",
+                        personOrEntity = "مستحقات مشروع تصميم",
+                        amountMinorUnits = 100000,
+                        currencyCode = "EGP",
+                        kind = DebtKind.RECEIVABLE,
+                        dueAtEpochMillis = now + 5 * dayMs
+                    ),
+                    WalletDebtEntity(
+                        id = "sample-debt-2",
+                        personOrEntity = "اشتراك أدوات برمجة",
+                        amountMinorUnits = 45000,
+                        currencyCode = "EGP",
+                        kind = DebtKind.PAYABLE,
+                        dueAtEpochMillis = now + 3 * dayMs
+                    )
+                )
+            )
+
+            database.walletDao().insertAllBills(
+                listOf(
+                    WalletBillEntity(
+                        id = "sample-bill-1",
+                        title = "فاتورة الإنترنت الشهرية",
+                        amountMinorUnits = 35000,
+                        currencyCode = "EGP",
+                        dueAtEpochMillis = now + 4 * dayMs,
+                        repeatRule = RepeatRule.MONTHLY,
+                        linkedReminderId = "sample-rem-3"
                     )
                 )
             )
@@ -336,7 +444,9 @@ object SampleDataSeeder {
                     repeatRule = RepeatRule.MONTHLY,
                     isExactAlarm = true,
                     isEnabled = true,
-                    isCompleted = false
+                    isCompleted = false,
+                    linkedEntityType = "BILL",
+                    linkedEntityId = "sample-bill-1"
                 )
             )
             database.reminderDao().insertAll(reminders)
@@ -353,5 +463,6 @@ object SampleDataSeeder {
                 }
             }
         }
+        context?.let { markInitialSeedCompleted(it) }
     }
 }

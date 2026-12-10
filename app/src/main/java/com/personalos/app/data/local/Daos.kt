@@ -17,13 +17,16 @@ data class WidgetTodaySummary(
 
 @Dao
 interface TaskDao {
-    @Query("SELECT * FROM tasks ORDER BY isCompleted ASC, COALESCE(dueAtEpochMillis, 9223372036854775807) ASC, createdAtEpochMillis DESC")
+    @Query("SELECT * FROM tasks WHERE isDeleted = 0 ORDER BY isCompleted ASC, COALESCE(dueAtEpochMillis, 9223372036854775807) ASC, createdAtEpochMillis DESC")
     fun observeAll(): Flow<List<TaskEntity>>
 
-    @Query("SELECT * FROM tasks WHERE isCompleted = 0 ORDER BY priority DESC, dueAtEpochMillis ASC")
+    @Query("SELECT * FROM tasks WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks WHERE isDeleted = 0 AND isCompleted = 0 ORDER BY priority DESC, dueAtEpochMillis ASC")
     fun observeOpenTasks(): Flow<List<TaskEntity>>
 
-    @Query("SELECT * FROM tasks")
+    @Query("SELECT * FROM tasks WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<TaskEntity>
 
     @Upsert
@@ -35,6 +38,15 @@ interface TaskDao {
     @Query("UPDATE tasks SET isCompleted = :completed, completedAtEpochMillis = :completedAt, updatedAtEpochMillis = :updatedAt WHERE id = :id")
     suspend fun setCompleted(id: String, completed: Boolean, completedAt: Long?, updatedAt: Long)
 
+    @Query("UPDATE tasks SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE tasks SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM tasks WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
     @Delete
     suspend fun delete(task: TaskEntity)
 
@@ -44,10 +56,13 @@ interface TaskDao {
 
 @Dao
 interface ProjectDao {
-    @Query("SELECT * FROM projects ORDER BY updatedAtEpochMillis DESC")
+    @Query("SELECT * FROM projects WHERE isDeleted = 0 ORDER BY updatedAtEpochMillis DESC")
     fun observeAll(): Flow<List<ProjectEntity>>
 
-    @Query("SELECT * FROM projects")
+    @Query("SELECT * FROM projects WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<ProjectEntity>>
+
+    @Query("SELECT * FROM projects WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<ProjectEntity>
 
     @Upsert
@@ -55,6 +70,15 @@ interface ProjectDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<ProjectEntity>)
+
+    @Query("UPDATE projects SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE projects SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM projects WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
     @Delete
     suspend fun delete(project: ProjectEntity)
@@ -65,13 +89,16 @@ interface ProjectDao {
 
 @Dao
 interface ScheduleDao {
-    @Query("SELECT * FROM schedule_events ORDER BY startAtEpochMillis ASC")
+    @Query("SELECT * FROM schedule_events WHERE isDeleted = 0 ORDER BY startAtEpochMillis ASC")
     fun observeAll(): Flow<List<ScheduleEventEntity>>
 
-    @Query("SELECT * FROM schedule_events WHERE startAtEpochMillis BETWEEN :fromMillis AND :toMillis ORDER BY startAtEpochMillis ASC")
+    @Query("SELECT * FROM schedule_events WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<ScheduleEventEntity>>
+
+    @Query("SELECT * FROM schedule_events WHERE isDeleted = 0 AND startAtEpochMillis BETWEEN :fromMillis AND :toMillis ORDER BY startAtEpochMillis ASC")
     fun observeBetween(fromMillis: Long, toMillis: Long): Flow<List<ScheduleEventEntity>>
 
-    @Query("SELECT * FROM schedule_events")
+    @Query("SELECT * FROM schedule_events WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<ScheduleEventEntity>
 
     @Upsert
@@ -79,6 +106,15 @@ interface ScheduleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<ScheduleEventEntity>)
+
+    @Query("UPDATE schedule_events SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE schedule_events SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM schedule_events WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
     @Delete
     suspend fun delete(event: ScheduleEventEntity)
@@ -110,10 +146,13 @@ interface FocusDao {
 
 @Dao
 interface GoalDao {
-    @Query("SELECT * FROM goals WHERE isArchived = 0 ORDER BY createdAtEpochMillis DESC")
+    @Query("SELECT * FROM goals WHERE isArchived = 0 AND isDeleted = 0 ORDER BY createdAtEpochMillis DESC")
     fun observeActive(): Flow<List<GoalEntity>>
 
-    @Query("SELECT * FROM goals")
+    @Query("SELECT * FROM goals WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<GoalEntity>>
+
+    @Query("SELECT * FROM goals WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<GoalEntity>
 
     @Upsert
@@ -121,6 +160,15 @@ interface GoalDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<GoalEntity>)
+
+    @Query("UPDATE goals SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE goals SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM goals WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
     @Delete
     suspend fun delete(goal: GoalEntity)
@@ -131,13 +179,16 @@ interface GoalDao {
 
 @Dao
 interface HabitDao {
-    @Query("SELECT * FROM habits WHERE isArchived = 0 ORDER BY createdAtEpochMillis ASC")
+    @Query("SELECT * FROM habits WHERE isArchived = 0 AND isDeleted = 0 ORDER BY createdAtEpochMillis ASC")
     fun observeHabits(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<HabitEntity>>
 
     @Query("SELECT * FROM habit_logs WHERE epochDay = :epochDay")
     fun observeLogsForDay(epochDay: Long): Flow<List<HabitLogEntity>>
 
-    @Query("SELECT * FROM habits")
+    @Query("SELECT * FROM habits WHERE isDeleted = 0")
     suspend fun getAllHabitsOnce(): List<HabitEntity>
 
     @Query("SELECT * FROM habit_logs")
@@ -155,6 +206,18 @@ interface HabitDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllLogs(items: List<HabitLogEntity>)
 
+    @Query("UPDATE habits SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE habits SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM habits WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
+    @Delete
+    suspend fun deleteHabit(habit: HabitEntity)
+
     @Query("DELETE FROM habit_logs WHERE habitId = :habitId AND epochDay = :epochDay")
     suspend fun removeLog(habitId: String, epochDay: Long)
 
@@ -167,10 +230,13 @@ interface HabitDao {
 
 @Dao
 interface NoteDao {
-    @Query("SELECT * FROM notes ORDER BY isPinned DESC, updatedAtEpochMillis DESC")
+    @Query("SELECT * FROM notes WHERE isDeleted = 0 ORDER BY isPinned DESC, updatedAtEpochMillis DESC")
     fun observeAll(): Flow<List<NoteEntity>>
 
-    @Query("SELECT * FROM notes")
+    @Query("SELECT * FROM notes WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<NoteEntity>
 
     @Upsert
@@ -178,6 +244,15 @@ interface NoteDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<NoteEntity>)
+
+    @Query("UPDATE notes SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE notes SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM notes WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
     @Delete
     suspend fun delete(note: NoteEntity)
@@ -188,10 +263,13 @@ interface NoteDao {
 
 @Dao
 interface ResourceDao {
-    @Query("SELECT * FROM resources ORDER BY isFavorite DESC, createdAtEpochMillis DESC")
+    @Query("SELECT * FROM resources WHERE isDeleted = 0 ORDER BY isFavorite DESC, createdAtEpochMillis DESC")
     fun observeAll(): Flow<List<ResourceEntity>>
 
-    @Query("SELECT * FROM resources")
+    @Query("SELECT * FROM resources WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<ResourceEntity>>
+
+    @Query("SELECT * FROM resources WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<ResourceEntity>
 
     @Upsert
@@ -199,6 +277,15 @@ interface ResourceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<ResourceEntity>)
+
+    @Query("UPDATE resources SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE resources SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM resources WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
     @Delete
     suspend fun delete(resource: ResourceEntity)
@@ -209,13 +296,17 @@ interface ResourceDao {
 
 @Dao
 interface WalletDao {
-    @Query("SELECT * FROM wallet_transactions ORDER BY occurredAtEpochMillis DESC")
+    // Transactions
+    @Query("SELECT * FROM wallet_transactions WHERE isDeleted = 0 ORDER BY occurredAtEpochMillis DESC")
     fun observeAll(): Flow<List<WalletTransactionEntity>>
 
-    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinorUnits ELSE -amountMinorUnits END), 0) FROM wallet_transactions")
+    @Query("SELECT * FROM wallet_transactions WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashedTransactions(): Flow<List<WalletTransactionEntity>>
+
+    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amountMinorUnits ELSE -amountMinorUnits END), 0) FROM wallet_transactions WHERE isDeleted = 0")
     fun observeNetBalanceMinor(): Flow<Long>
 
-    @Query("SELECT * FROM wallet_transactions")
+    @Query("SELECT * FROM wallet_transactions WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<WalletTransactionEntity>
 
     @Upsert
@@ -224,22 +315,124 @@ interface WalletDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<WalletTransactionEntity>)
 
+    @Query("UPDATE wallet_transactions SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveTransactionToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE wallet_transactions SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreTransactionFromTrash(id: String)
+
     @Delete
     suspend fun delete(transaction: WalletTransactionEntity)
 
     @Query("DELETE FROM wallet_transactions")
     suspend fun clearAll()
+
+    // Accounts
+    @Query("SELECT * FROM wallet_accounts WHERE isDeleted = 0 ORDER BY updatedAtEpochMillis DESC")
+    fun observeAccounts(): Flow<List<WalletAccountEntity>>
+
+    @Query("SELECT * FROM wallet_accounts WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashedAccounts(): Flow<List<WalletAccountEntity>>
+
+    @Query("SELECT COALESCE(SUM(balanceMinorUnits), 0) FROM wallet_accounts WHERE isDeleted = 0")
+    fun observeAccountsTotalMinor(): Flow<Long>
+
+    @Query("SELECT * FROM wallet_accounts WHERE isDeleted = 0")
+    suspend fun getAllAccountsOnce(): List<WalletAccountEntity>
+
+    @Upsert
+    suspend fun upsertAccount(account: WalletAccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllAccounts(items: List<WalletAccountEntity>)
+
+    @Query("UPDATE wallet_accounts SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveAccountToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE wallet_accounts SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreAccountFromTrash(id: String)
+
+    @Delete
+    suspend fun deleteAccount(account: WalletAccountEntity)
+
+    @Query("DELETE FROM wallet_accounts")
+    suspend fun clearAllAccounts()
+
+    // Debts
+    @Query("SELECT * FROM wallet_debts WHERE isDeleted = 0 ORDER BY isSettled ASC, createdAtEpochMillis DESC")
+    fun observeDebts(): Flow<List<WalletDebtEntity>>
+
+    @Query("SELECT * FROM wallet_debts WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashedDebts(): Flow<List<WalletDebtEntity>>
+
+    @Upsert
+    suspend fun upsertDebt(debt: WalletDebtEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllDebts(items: List<WalletDebtEntity>)
+
+    @Query("UPDATE wallet_debts SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveDebtToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE wallet_debts SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreDebtFromTrash(id: String)
+
+    @Delete
+    suspend fun deleteDebt(debt: WalletDebtEntity)
+
+    @Query("DELETE FROM wallet_debts")
+    suspend fun clearAllDebts()
+
+    // Bills
+    @Query("SELECT * FROM wallet_bills WHERE isDeleted = 0 ORDER BY isPaid ASC, dueAtEpochMillis ASC")
+    fun observeBills(): Flow<List<WalletBillEntity>>
+
+    @Query("SELECT * FROM wallet_bills WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashedBills(): Flow<List<WalletBillEntity>>
+
+    @Upsert
+    suspend fun upsertBill(bill: WalletBillEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllBills(items: List<WalletBillEntity>)
+
+    @Query("UPDATE wallet_bills SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveBillToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE wallet_bills SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreBillFromTrash(id: String)
+
+    @Delete
+    suspend fun deleteBill(bill: WalletBillEntity)
+
+    @Query("DELETE FROM wallet_bills")
+    suspend fun clearAllBills()
+
+    @Query("DELETE FROM wallet_transactions WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTransactions(cutoffMillis: Long)
+
+    @Query("DELETE FROM wallet_accounts WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredAccounts(cutoffMillis: Long)
+
+    @Query("DELETE FROM wallet_debts WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredDebts(cutoffMillis: Long)
+
+    @Query("DELETE FROM wallet_bills WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredBills(cutoffMillis: Long)
 }
 
 @Dao
 interface ReminderDao {
-    @Query("SELECT * FROM reminders ORDER BY isCompleted ASC, triggerAtEpochMillis ASC")
+    @Query("SELECT * FROM reminders WHERE isDeleted = 0 ORDER BY isCompleted ASC, triggerAtEpochMillis ASC")
     fun observeAll(): Flow<List<ReminderEntity>>
 
-    @Query("SELECT * FROM reminders WHERE isEnabled = 1 AND isCompleted = 0 ORDER BY triggerAtEpochMillis ASC")
+    @Query("SELECT * FROM reminders WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE isDeleted = 0 AND isEnabled = 1 AND isCompleted = 0 ORDER BY triggerAtEpochMillis ASC")
     suspend fun getActiveScheduledOnce(): List<ReminderEntity>
 
-    @Query("SELECT * FROM reminders")
+    @Query("SELECT * FROM reminders WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<ReminderEntity>
 
     @Upsert
@@ -251,6 +444,15 @@ interface ReminderDao {
     @Query("UPDATE reminders SET isCompleted = :completed, isEnabled = :enabled WHERE id = :id")
     suspend fun updateStatus(id: String, completed: Boolean, enabled: Boolean)
 
+    @Query("UPDATE reminders SET isDeleted = 1, deletedAtEpochMillis = :deletedAt, isEnabled = 0 WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE reminders SET isDeleted = 0, deletedAtEpochMillis = NULL, isEnabled = 1 WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM reminders WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
     @Delete
     suspend fun delete(reminder: ReminderEntity)
 
@@ -260,9 +462,9 @@ interface ReminderDao {
     @Query(
         """
         SELECT
-            (SELECT COUNT(*) FROM tasks WHERE isCompleted = 0) AS openTasksCount,
-            (SELECT COUNT(*) FROM tasks WHERE isCompleted = 0 AND dueAtEpochMillis IS NOT NULL AND dueAtEpochMillis < :nowMillis) AS overdueTasksCount,
-            (SELECT COUNT(*) FROM reminders WHERE isEnabled = 1 AND isCompleted = 0) AS pendingRemindersCount,
+            (SELECT COUNT(*) FROM tasks WHERE isDeleted = 0 AND isCompleted = 0) AS openTasksCount,
+            (SELECT COUNT(*) FROM tasks WHERE isDeleted = 0 AND isCompleted = 0 AND dueAtEpochMillis IS NOT NULL AND dueAtEpochMillis < :nowMillis) AS overdueTasksCount,
+            (SELECT COUNT(*) FROM reminders WHERE isDeleted = 0 AND isEnabled = 1 AND isCompleted = 0) AS pendingRemindersCount,
             (SELECT COALESCE(SUM(actualMinutes), 0) FROM focus_sessions WHERE startedAtEpochMillis >= :dayStartMillis AND completed = 1) AS todayFocusMinutes
         """
     )

@@ -17,6 +17,12 @@ class RoomEnumConverters {
     @TypeConverter fun toTransactionType(value: String): TransactionType = TransactionType.valueOf(value)
     @TypeConverter fun fromTransactionType(value: TransactionType): String = value.name
 
+    @TypeConverter fun toAccountKind(value: String): AccountKind = AccountKind.valueOf(value)
+    @TypeConverter fun fromAccountKind(value: AccountKind): String = value.name
+
+    @TypeConverter fun toDebtKind(value: String): DebtKind = DebtKind.valueOf(value)
+    @TypeConverter fun fromDebtKind(value: DebtKind): String = value.name
+
     @TypeConverter fun toRepeatRule(value: String): RepeatRule = RepeatRule.valueOf(value)
     @TypeConverter fun fromRepeatRule(value: RepeatRule): String = value.name
 
@@ -35,10 +41,13 @@ class RoomEnumConverters {
         HabitLogEntity::class,
         NoteEntity::class,
         ResourceEntity::class,
+        WalletAccountEntity::class,
         WalletTransactionEntity::class,
+        WalletDebtEntity::class,
+        WalletBillEntity::class,
         ReminderEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(RoomEnumConverters::class)
@@ -65,7 +74,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "personal_os.db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = false)
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }
