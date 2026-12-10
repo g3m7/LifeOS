@@ -1,4 +1,844 @@
-modifier = Modifier.fillMaxWidth(),
+package com.personalos.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.personalos.app.core.i18n.BidiUtils
+import com.personalos.app.data.local.AppDatabase
+import com.personalos.app.data.local.TransactionType
+import com.personalos.app.data.local.WalletTransactionEntity
+import com.personalos.app.ui.MainViewModel
+import com.personalos.app.ui.components.AccentGradientCard
+import com.personalos.app.ui.components.EmptyStateCard
+import com.personalos.app.ui.components.FilterChipRow
+import com.personalos.app.ui.components.FormModalSheet
+import com.personalos.app.ui.components.ScreenTopHeader
+import com.personalos.app.ui.components.rememberScreenListPadding
+import com.personalos.app.ui.navigation.LocalBottomContentPadding
+import com.personalos.app.ui.theme.AppLanguage
+import com.personalos.app.ui.theme.PillShape
+import com.personalos.app.ui.theme.TabularTextStyles
+import com.personalos.app.ui.theme.semanticColors
+import kotlinx.coroutines.launch
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
+enum class WalletSectionTab { ACCOUNTS, TRANSACTIONS, DEBTS, BILLS }
+
+enum class WalletAccountKind { CASH, BANK, VODAFONE_CASH, CARD }
+
+enum class WalletLedgerType { INCOME, EXPENSE, TRANSFER }
+
+enum class DebtKind { RECEIVABLE, DEBT }
+
+enum class BillStatus { UPCOMING, DUE_SOON, OVERDUE, PAID }
+
+data class WalletAccountItem(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val kind: WalletAccountKind,
+    val balanceMinorUnits: Long,
+    val note: String = ""
+)
+
+data class WalletTxItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val amountMinorUnits: Long,
+    val currencyCode: String,
+    val type: WalletLedgerType,
+    val category: String,
+    val sourceWalletId: String? = null,
+    val targetWalletId: String? = null,
+    val occurredAtEpochMillis: Long = System.currentTimeMillis()
+)
+
+data class DebtItem(
+    val id: String = UUID.randomUUID().toString(),
+    val personName: String,
+    val kind: DebtKind,
+    val totalMinorUnits: Long,
+    val paidMinorUnits: Long = 0L,
+    val dueAtEpochMillis: Long? = null,
+    val note: String = ""
+) {
+    val remainingMinorUnits: Long
+        get() = (totalMinorUnits - paidMinorUnits).coerceAtLeast(0L)
+
+    val isSettled: Boolean
+        get() = remainingMinorUnits == 0L
+}
+
+data class RecurringBillItem(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val amountMinorUnits: Long,
+    val dueDayOfMonth: Int,
+    val advanceReminderDays: Int = 3,
+    val activeMonthEpoch: Long = YearMonth.now().let { it.year * 12L + it.monthValue - 1L },
+    val snoozedUntilEpochMillis: Long? = null,
+    val lastPaidAtEpochMillis: Long? = null
+) {
+    fun effectiveDueDate(zoneId: ZoneId = ZoneId.systemDefault()): LocalDate {
+        val snoozed = snoozedUntilEpochMillis
+        if (snoozed != null) {
+            return Instant.ofEpochMilli(snoozed).atZone(zoneId).toLocalDate()
+        }
+        val year = (activeMonthEpoch / 12L).toInt()
+        val month = (activeMonthEpoch % 12L).toInt() + 1
+        val ym = YearMonth.of(year, month)
+        val clampedDay = dueDayOfMonth.coerceIn(1, ym.lengthOfMonth())
+        return ym.atDay(clampedDay)
+    }
+
+    fun computeStatus(
+        today: LocalDate = LocalDate.now(ZoneId.systemDefault())
+    ): BillStatus {
+        val dueDate = effectiveDueDate()
+        val currentMonthEpoch = today.year * 12L + today.monthValue - 1L
+        if (lastPaidAtEpochMillis != null && activeMonthEpoch > currentMonthEpoch) {
+            return BillStatus.PAID
+        }
+        return when {
+            dueDate.isBefore(today) -> BillStatus.OVERDUE
+            !dueDate.isAfter(today.plusDays(advanceReminderDays.toLong().coerceAtLeast(0L))) -> BillStatus.DUE_SOON
+            else -> BillStatus.UPCOMING
+        }
+    }
+}
+
+@Composable
+fun WalletScreen(
+    viewModel: MainViewModel,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val database = remember(context) { AppDatabase.getInstance(context) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val settings by viewModel.settingsState.collectAsStateWithLifecycle()
+    val transactions by viewModel.walletTransactionsFlow.collectAsStateWithLifecycle()
+    val netBalanceMinor by viewModel.walletBalanceFlow.collectAsStateWithLifecycle()
+
+    WalletScreen(
+        transactions = transactions,
+        netBalanceMinor = netBalanceMinor,
+        currencyCode = settings.currencyCode,
+        language = settings.language,
+        onLoadSample = { viewModel.loadSampleDataset(replaceExisting = false) },
+        onRecordTransaction = { entity ->
+            coroutineScope.launch {
+                database.walletDao().upsert(entity)
+            }
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
+fun WalletScreen(
+    transactions: List<WalletTransactionEntity>,
+    netBalanceMinor: Long,
+    currencyCode: String,
+    language: AppLanguage,
+    onLoadSample: () -> Unit,
+    onRecordTransaction: ((WalletTransactionEntity) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val isAr = language == AppLanguage.ARABIC
+    val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+
+    var activeTab by remember { mutableStateOf(WalletSectionTab.ACCOUNTS) }
+    var txFilter by remember { mutableStateOf<WalletLedgerType?>(null) }
+    var debtFilter by remember { mutableStateOf<DebtKind?>(null) }
+
+    val accounts = remember { mutableStateListOf<WalletAccountItem>() }
+    val txItems = remember { mutableStateListOf<WalletTxItem>() }
+    val debtItems = remember { mutableStateListOf<DebtItem>() }
+    val billItems = remember { mutableStateListOf<RecurringBillItem>() }
+    var hydratedFromSample by remember { mutableStateOf(false) }
+
+    LaunchedEffect(transactions) {
+        val existingIds = txItems.map { it.id }.toSet()
+        val incoming = transactions.filter { it.id !in existingIds }
+        if (incoming.isNotEmpty()) {
+            if (!hydratedFromSample && accounts.isEmpty()) {
+                val sampleCashId = "wallet-cash"
+                val sampleBankId = "wallet-bank"
+                val sampleVfId = "wallet-vf"
+                accounts.addAll(
+                    listOf(
+                        WalletAccountItem(
+                            id = sampleBankId,
+                            name = if (isAr) "الحساب البنكي" else "Bank Account",
+                            kind = WalletAccountKind.BANK,
+                            balanceMinorUnits = netBalanceMinor,
+                            note = if (isAr) "حساب رئيسي" else "Primary"
+                        ),
+                        WalletAccountItem(
+                            id = sampleCashId,
+                            name = if (isAr) "النقدي" else "Cash Wallet",
+                            kind = WalletAccountKind.CASH,
+                            balanceMinorUnits = 120_000L
+                        ),
+                        WalletAccountItem(
+                            id = sampleVfId,
+                            name = if (isAr) "فودافون كاش" else "Vodafone Cash",
+                            kind = WalletAccountKind.VODAFONE_CASH,
+                            balanceMinorUnits = 85_000L
+                        )
+                    )
+                )
+                if (debtItems.isEmpty()) {
+                    val now = System.currentTimeMillis()
+                    val dayMs = TimeUnit.DAYS.toMillis(1)
+                    debtItems.addAll(
+                        listOf(
+                            DebtItem(
+                                personName = if (isAr) "عمر حسن" else "Omar Hassan",
+                                kind = DebtKind.RECEIVABLE,
+                                totalMinorUnits = 150_000L,
+                                paidMinorUnits = 50_000L,
+                                dueAtEpochMillis = now + 5 * dayMs
+                            ),
+                            DebtItem(
+                                personName = if (isAr) "مكتبة النهضة" else "Tech Bookshop",
+                                kind = DebtKind.DEBT,
+                                totalMinorUnits = 45_000L,
+                                paidMinorUnits = 0L,
+                                dueAtEpochMillis = now + 2 * dayMs
+                            )
+                        )
+                    )
+                }
+                if (billItems.isEmpty()) {
+                    val today = LocalDate.now(ZoneId.systemDefault())
+                    billItems.addAll(
+                        listOf(
+                            RecurringBillItem(
+                                title = if (isAr) "فاتورة الإنترنت المنزلي" else "Home Fiber Internet",
+                                amountMinorUnits = 45_000L,
+                                dueDayOfMonth = today.dayOfMonth,
+                                advanceReminderDays = 3
+                            ),
+                            RecurringBillItem(
+                                title = if (isAr) "اشتراك الجيم" else "Gym Membership",
+                                amountMinorUnits = 60_000L,
+                                dueDayOfMonth = (today.dayOfMonth + 6).coerceAtMost(28),
+                                advanceReminderDays = 3
+                            )
+                        )
+                    )
+                }
+                hydratedFromSample = true
+            }
+            incoming.forEach { entity ->
+                txItems.add(
+                    WalletTxItem(
+                        id = entity.id,
+                        title = entity.title,
+                        amountMinorUnits = entity.amountMinorUnits,
+                        currencyCode = entity.currencyCode,
+                        type = if (entity.type == TransactionType.INCOME) {
+                            WalletLedgerType.INCOME
+                        } else {
+                            WalletLedgerType.EXPENSE
+                        },
+                        category = entity.category,
+                        occurredAtEpochMillis = entity.occurredAtEpochMillis
+                    )
+                )
+            }
+            txItems.sortByDescending { it.occurredAtEpochMillis }
+        }
+    }
+
+    var showAccountSheet by remember { mutableStateOf(false) }
+    var editingAccount by remember { mutableStateOf<WalletAccountItem?>(null) }
+    var showTxSheet by remember { mutableStateOf(false) }
+    var showDebtSheet by remember { mutableStateOf(false) }
+    var settlingDebt by remember { mutableStateOf<DebtItem?>(null) }
+    var showBillSheet by remember { mutableStateOf(false) }
+    var payingBill by remember { mutableStateOf<RecurringBillItem?>(null) }
+
+    val totalWalletBalance = if (accounts.isNotEmpty()) {
+        accounts.sumOf { it.balanceMinorUnits }
+    } else {
+        netBalanceMinor
+    }
+    val currentYm = remember { YearMonth.now(ZoneId.systemDefault()) }
+    val monthlyIncome = txItems
+        .filter { it.type == WalletLedgerType.INCOME && isInMonth(it.occurredAtEpochMillis, currentYm) }
+        .sumOf { it.amountMinorUnits }
+    val monthlyExpenses = txItems
+        .filter { it.type == WalletLedgerType.EXPENSE && isInMonth(it.occurredAtEpochMillis, currentYm) }
+        .sumOf { it.amountMinorUnits }
+    val totalReceivables = debtItems
+        .filter { it.kind == DebtKind.RECEIVABLE }
+        .sumOf { it.remainingMinorUnits }
+    val totalDebts = debtItems
+        .filter { it.kind == DebtKind.DEBT }
+        .sumOf { it.remainingMinorUnits }
+
+    fun adjustWalletBalance(walletId: String?, deltaMinor: Long) {
+        if (walletId == null) return
+        val idx = accounts.indexOfFirst { it.id == walletId }
+        if (idx >= 0) {
+            val current = accounts[idx]
+            accounts[idx] = current.copy(balanceMinorUnits = current.balanceMinorUnits + deltaMinor)
+        }
+    }
+
+    fun appendTransaction(tx: WalletTxItem) {
+        txItems.add(0, tx)
+        when (tx.type) {
+            WalletLedgerType.INCOME -> {
+                adjustWalletBalance(tx.sourceWalletId, tx.amountMinorUnits)
+                onRecordTransaction?.invoke(
+                    WalletTransactionEntity(
+                        id = tx.id,
+                        title = tx.title,
+                        amountMinorUnits = tx.amountMinorUnits,
+                        currencyCode = tx.currencyCode,
+                        type = TransactionType.INCOME,
+                        category = tx.category,
+                        occurredAtEpochMillis = tx.occurredAtEpochMillis
+                    )
+                )
+            }
+
+            WalletLedgerType.EXPENSE -> {
+                adjustWalletBalance(tx.sourceWalletId, -tx.amountMinorUnits)
+                onRecordTransaction?.invoke(
+                    WalletTransactionEntity(
+                        id = tx.id,
+                        title = tx.title,
+                        amountMinorUnits = tx.amountMinorUnits,
+                        currencyCode = tx.currencyCode,
+                        type = TransactionType.EXPENSE,
+                        category = tx.category,
+                        occurredAtEpochMillis = tx.occurredAtEpochMillis
+                    )
+                )
+            }
+
+            WalletLedgerType.TRANSFER -> {
+                adjustWalletBalance(tx.sourceWalletId, -tx.amountMinorUnits)
+                adjustWalletBalance(tx.targetWalletId, tx.amountMinorUnits)
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            ScreenTopHeader(
+                title = if (isAr) "المحفظة" else "Wallet",
+                subtitle = if (isAr) "الحسابات والمعاملات والديون والفواتير" else "Wallets, ledger, debts & recurring bills"
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = rememberScreenListPadding(hasFab = true),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    WalletSummaryCard(
+                        totalNetMinor = totalWalletBalance,
+                        monthlyIncomeMinor = monthlyIncome,
+                        monthlyExpenseMinor = monthlyExpenses,
+                        receivablesMinor = totalReceivables,
+                        debtsMinor = totalDebts,
+                        currencyCode = currencyCode,
+                        isAr = isAr
+                    )
+                }
+
+                item {
+                    FilterChipRow(
+                        items = WalletSectionTab.entries,
+                        selected = activeTab,
+                        labelFor = { tab ->
+                            when (tab) {
+                                WalletSectionTab.ACCOUNTS -> if (isAr) "الحسابات" else "Wallets"
+                                WalletSectionTab.TRANSACTIONS -> if (isAr) "المعاملات" else "Transactions"
+                                WalletSectionTab.DEBTS -> if (isAr) "الديون" else "Debts"
+                                WalletSectionTab.BILLS -> if (isAr) "الفواتير" else "Bills"
+                            }
+                        },
+                        onSelect = { activeTab = it }
+                    )
+                }
+
+                when (activeTab) {
+                    WalletSectionTab.ACCOUNTS -> {
+                        if (accounts.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.AccountBalanceWallet,
+                                    title = if (isAr) "لا توجد محافظ بعد" else "No Wallets Added",
+                                    description = if (isAr) {
+                                        "أضف محفظتك النقدية أو البنك أو فودافون كاش أو البطاقة."
+                                    } else {
+                                        "Add your Cash, Bank, Vodafone Cash, or Card accounts to track balances."
+                                    },
+                                    actionLabel = if (isAr) "إضافة محفظة" else "Add Wallet",
+                                    onAction = {
+                                        editingAccount = null
+                                        showAccountSheet = true
+                                    }
+                                )
+                            }
+                            item {
+                                OutlinedButton(
+                                    onClick = onLoadSample,
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (isAr) "تحميل بيانات تجريبية" else "Load Starter Data")
+                                }
+                            }
+                        } else {
+                            items(accounts, key = { it.id }) { account ->
+                                WalletAccountCard(
+                                    account = account,
+                                    currencyCode = currencyCode,
+                                    isAr = isAr,
+                                    onEdit = {
+                                        editingAccount = account
+                                        showAccountSheet = true
+                                    },
+                                    onDelete = { accounts.remove(account) }
+                                )
+                            }
+                        }
+                    }
+
+                    WalletSectionTab.TRANSACTIONS -> {
+                        item {
+                            FilterChipRow(
+                                items = listOf<WalletLedgerType?>(null) + WalletLedgerType.entries,
+                                selected = txFilter,
+                                labelFor = { type ->
+                                    when (type) {
+                                        null -> if (isAr) "الكل" else "All"
+                                        WalletLedgerType.INCOME -> if (isAr) "دخل" else "Income"
+                                        WalletLedgerType.EXPENSE -> if (isAr) "مصروف" else "Expense"
+                                        WalletLedgerType.TRANSFER -> if (isAr) "تحويل" else "Transfer"
+                                    }
+                                },
+                                onSelect = { txFilter = it }
+                            )
+                        }
+                        val visibleTxs = if (txFilter == null) txItems else txItems.filter { it.type == txFilter }
+                        if (visibleTxs.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.SwapHoriz,
+                                    title = if (isAr) "لا توجد معاملات" else "No Transactions Yet",
+                                    description = if (isAr) {
+                                        "سجّل دخلاً أو مصروفاً أو تحويلاً بين المحافظ لتحديث الأرصدة تلقائياً."
+                                    } else {
+                                        "Log income, expenses, or transfers between wallets with automatic balance updates."
+                                    },
+                                    actionLabel = if (isAr) "إضافة معاملة" else "Add Transaction",
+                                    onAction = { showTxSheet = true }
+                                )
+                            }
+                        } else {
+                            items(visibleTxs, key = { it.id }) { tx ->
+                                val sourceName = accounts.firstOrNull { it.id == tx.sourceWalletId }?.name
+                                val targetName = accounts.firstOrNull { it.id == tx.targetWalletId }?.name
+                                TransactionLedgerCard(
+                                    tx = tx,
+                                    sourceWalletName = sourceName,
+                                    targetWalletName = targetName,
+                                    isAr = isAr
+                                )
+                            }
+                        }
+                    }
+
+                    WalletSectionTab.DEBTS -> {
+                        item {
+                            FilterChipRow(
+                                items = listOf<DebtKind?>(null, DebtKind.RECEIVABLE, DebtKind.DEBT),
+                                selected = debtFilter,
+                                labelFor = { kind ->
+                                    when (kind) {
+                                        null -> if (isAr) "الكل" else "All"
+                                        DebtKind.RECEIVABLE -> if (isAr) "لي (مستحقات)" else "Receivables (لي)"
+                                        DebtKind.DEBT -> if (isAr) "عليّ (ديون)" else "Debts (عليّ)"
+                                    }
+                                },
+                                onSelect = { debtFilter = it }
+                            )
+                        }
+                        val visibleDebts = if (debtFilter == null) debtItems else debtItems.filter { it.kind == debtFilter }
+                        if (visibleDebts.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.Person,
+                                    title = if (isAr) "لا توجد ديون أو مستحقات" else "No Debts or Receivables",
+                                    description = if (isAr) {
+                                        "تابع ما لك وما عليك مع التقدم وتاريخ الاستحقاق والتسوية السريعة."
+                                    } else {
+                                        "Track amounts owed to you and by you with partial or full settlement."
+                                    },
+                                    actionLabel = if (isAr) "إضافة سجل" else "Add Entry",
+                                    onAction = { showDebtSheet = true }
+                                )
+                            }
+                        } else {
+                            items(visibleDebts, key = { it.id }) { debt ->
+                                DebtCard(
+                                    debt = debt,
+                                    currencyCode = currencyCode,
+                                    isAr = isAr,
+                                    onSettle = { settlingDebt = debt },
+                                    onDelete = { debtItems.remove(debt) }
+                                )
+                            }
+                        }
+                    }
+
+                    WalletSectionTab.BILLS -> {
+                        if (billItems.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.Repeat,
+                                    title = if (isAr) "لا توجد فواتير شهرية" else "No Recurring Bills",
+                                    description = if (isAr) {
+                                        "أضف فواتيرك الشهرية لمتابعة الاستحقاق وتأكيد الدفع من أي محفظة."
+                                    } else {
+                                        "Track monthly recurring bills with advance reminders and one-tap Confirm Paid."
+                                    },
+                                    actionLabel = if (isAr) "إضافة فاتورة" else "Add Monthly Bill",
+                                    onAction = { showBillSheet = true }
+                                )
+                            }
+                        } else {
+                            items(billItems, key = { it.id }) { bill ->
+                                RecurringBillCard(
+                                    bill = bill,
+                                    currencyCode = currencyCode,
+                                    isAr = isAr,
+                                    onConfirmPaid = { payingBill = bill },
+                                    onSnoozeDays = { days ->
+                                        val idx = billItems.indexOfFirst { it.id == bill.id }
+                                        if (idx >= 0) {
+                                            val currentDate = bill.effectiveDueDate()
+                                            val snoozedMillis = currentDate
+                                                .plusDays(days.toLong())
+                                                .atStartOfDay(ZoneId.systemDefault())
+                                                .toInstant()
+                                                .toEpochMilli()
+                                            billItems[idx] = bill.copy(snoozedUntilEpochMillis = snoozedMillis)
+                                        }
+                                    },
+                                    onDelete = { billItems.remove(bill) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        FloatingActionButton(
+            onClick = {
+                when (activeTab) {
+                    WalletSectionTab.ACCOUNTS -> {
+                        editingAccount = null
+                        showAccountSheet = true
+                    }
+                    WalletSectionTab.TRANSACTIONS -> showTxSheet = true
+                    WalletSectionTab.DEBTS -> showDebtSheet = true
+                    WalletSectionTab.BILLS -> showBillSheet = true
+                }
+            },
+            shape = MaterialTheme.shapes.medium,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = fabBottomPadding)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = if (isAr) "إضافة" else "Add"
+            )
+        }
+    }
+
+    if (showAccountSheet) {
+        AccountEditorSheet(
+            existing = editingAccount,
+            currencyCode = currencyCode,
+            isAr = isAr,
+            onDismiss = { showAccountSheet = false },
+            onSave = { name, kind, balanceMinor, note ->
+                val existing = editingAccount
+                if (existing == null) {
+                    accounts.add(
+                        WalletAccountItem(
+                            name = name,
+                            kind = kind,
+                            balanceMinorUnits = balanceMinor,
+                            note = note
+                        )
+                    )
+                } else {
+                    val idx = accounts.indexOfFirst { it.id == existing.id }
+                    if (idx >= 0) {
+                        accounts[idx] = existing.copy(
+                            name = name,
+                            kind = kind,
+                            balanceMinorUnits = balanceMinor,
+                            note = note
+                        )
+                    }
+                }
+                showAccountSheet = false
+            }
+        )
+    }
+
+    if (showTxSheet) {
+        TransactionEditorSheet(
+            accounts = accounts,
+            currencyCode = currencyCode,
+            isAr = isAr,
+            onDismiss = { showTxSheet = false },
+            onSave = { title, type, amountMinor, category, sourceId, targetId ->
+                appendTransaction(
+                    WalletTxItem(
+                        title = title,
+                        amountMinorUnits = amountMinor,
+                        currencyCode = currencyCode,
+                        type = type,
+                        category = category,
+                        sourceWalletId = sourceId,
+                        targetWalletId = targetId
+                    )
+                )
+                showTxSheet = false
+            }
+        )
+    }
+
+    if (showDebtSheet) {
+        DebtEditorSheet(
+            currencyCode = currencyCode,
+            isAr = isAr,
+            onDismiss = { showDebtSheet = false },
+            onSave = { person, kind, totalMinor, dueDays, note ->
+                val dueMillis = dueDays?.let {
+                    System.currentTimeMillis() + TimeUnit.DAYS.toMillis(it.toLong())
+                }
+                debtItems.add(
+                    0,
+                    DebtItem(
+                        personName = person,
+                        kind = kind,
+                        totalMinorUnits = totalMinor,
+                        dueAtEpochMillis = dueMillis,
+                        note = note
+                    )
+                )
+                showDebtSheet = false
+            }
+        )
+    }
+
+    settlingDebt?.let { debt ->
+        SettleDebtSheet(
+            debt = debt,
+            accounts = accounts,
+            currencyCode = currencyCode,
+            isAr = isAr,
+            onDismiss = { settlingDebt = null },
+            onConfirmSettle = { settleMinor, walletId ->
+                val idx = debtItems.indexOfFirst { it.id == debt.id }
+                if (idx >= 0) {
+                    val nextPaid = (debt.paidMinorUnits + settleMinor).coerceAtMost(debt.totalMinorUnits)
+                    debtItems[idx] = debt.copy(paidMinorUnits = nextPaid)
+                }
+                val ledgerType = if (debt.kind == DebtKind.RECEIVABLE) {
+                    WalletLedgerType.INCOME
+                } else {
+                    WalletLedgerType.EXPENSE
+                }
+                val title = if (isAr) {
+                    "تسوية: ${debt.personName}"
+                } else {
+                    "Settlement: ${debt.personName}"
+                }
+                appendTransaction(
+                    WalletTxItem(
+                        title = title,
+                        amountMinorUnits = settleMinor,
+                        currencyCode = currencyCode,
+                        type = ledgerType,
+                        category = if (isAr) "تسوية دين" else "Settlement",
+                        sourceWalletId = walletId
+                    )
+                )
+                settlingDebt = null
+            }
+        )
+    }
+
+    if (showBillSheet) {
+        RecurringBillEditorSheet(
+            currencyCode = currencyCode,
+            isAr = isAr,
+            onDismiss = { showBillSheet = false },
+            onSave = { title, amountMinor, dueDay, advanceDays ->
+                billItems.add(
+                    0,
+                    RecurringBillItem(
+                        title = title,
+                        amountMinorUnits = amountMinor,
+                        dueDayOfMonth = dueDay,
+                        advanceReminderDays = advanceDays
+                    )
+                )
+                showBillSheet = false
+            }
+        )
+    }
+
+    payingBill?.let { bill ->
+        ConfirmPayBillSheet(
+            bill = bill,
+            accounts = accounts,
+            currencyCode = currencyCode,
+            isAr = isAr,
+            onDismiss = { payingBill = null },
+            onConfirmPaid = { walletId ->
+                appendTransaction(
+                    WalletTxItem(
+                        title = bill.title,
+                        amountMinorUnits = bill.amountMinorUnits,
+                        currencyCode = currencyCode,
+                        type = WalletLedgerType.EXPENSE,
+                        category = if (isAr) "فواتير شهرية" else "Monthly Bill",
+                        sourceWalletId = walletId
+                    )
+                )
+                val idx = billItems.indexOfFirst { it.id == bill.id }
+                if (idx >= 0) {
+                    billItems[idx] = bill.copy(
+                        activeMonthEpoch = bill.activeMonthEpoch + 1L,
+                        snoozedUntilEpochMillis = null,
+                        lastPaidAtEpochMillis = System.currentTimeMillis()
+                    )
+                }
+                payingBill = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun WalletSummaryCard(
+    totalNetMinor: Long,
+    monthlyIncomeMinor: Long,
+    monthlyExpenseMinor: Long,
+    receivablesMinor: Long,
+    debtsMinor: Long,
+    currencyCode: String,
+    isAr: Boolean
+) {
+    val semantic = MaterialTheme.semanticColors
+
+    AccentGradientCard {
+        Text(
+            text = if (isAr) "إجمالي الرصيد الصافي" else "Total Net Balance",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = formatWalletCurrency(totalNetMinor, currencyCode, isAr, signed = true),
+            style = TabularTextStyles.heroMetric,
+            color = if (totalNetMinor >= 0L) semantic.success else semantic.error
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SummaryMetricBox(
@@ -887,8 +1727,8 @@ private fun RecurringBillEditorSheet(
 ) {
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
-    var dueDay by remember { mutableIntStateOf(1) }
-    var advanceDays by remember { mutableIntStateOf(3) }
+    var dueDay by remember { mutableStateOf(1) }
+    var advanceDays by remember { mutableStateOf(3) }
 
     val parsedAmount = parseAmountMinorUnits(amountText)?.takeIf { it > 0L }
 

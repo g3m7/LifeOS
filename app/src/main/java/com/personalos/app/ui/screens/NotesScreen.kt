@@ -345,36 +345,45 @@ private fun NoteAccentCard(
     onDelete: () -> Unit
 ) {
     val semantic = MaterialTheme.semanticColors
-    val surface = MaterialTheme.colorScheme.surface
-    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
 
-    val (startColor, endColor, borderColor) = remember(note.id, note.isPinned, note.tagsCsv, surface, semantic) {
+    val (startColor, endColor, borderColor) = remember(
+        note.id,
+        note.isPinned,
+        note.tagsCsv,
+        surface,
+        surfaceVariant,
+        semantic,
+        primaryColor,
+        outlineVariant
+    ) {
         when {
             note.isPinned -> Triple(
                 semantic.cardGradientStart,
                 semantic.cardGradientEnd,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                primaryColor.copy(alpha = 0.35f)
             )
             else -> when (abs(note.id.hashCode()) % 4) {
                 0 -> Triple(
                     semantic.infoContainer.copy(alpha = 0.32f),
                     surface,
-                    MaterialTheme.colorScheme.outlineVariant
+                    outlineVariant
                 )
                 1 -> Triple(
                     semantic.successContainer.copy(alpha = 0.28f),
                     surface,
-                    MaterialTheme.colorScheme.outlineVariant
+                    outlineVariant
                 )
                 2 -> Triple(
                     semantic.warningContainer.copy(alpha = 0.28f),
                     surface,
-                    MaterialTheme.colorScheme.outlineVariant
+                    outlineVariant
                 )
                 else -> Triple(
                     surface,
                     surfaceVariant.copy(alpha = 0.65f),
-                    MaterialTheme.colorScheme.outlineVariant
+                    outlineVariant
                 )
             }
         }
