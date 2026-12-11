@@ -627,6 +627,308 @@ private fun GoalProgressCard(
                     modifier = Modifier.weight(1f)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = if (isAr) "تعديل" else "Edit",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = if (isAr) "حذف" else "Delete",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = BidiUtils.isolateLtr(
+                        "${formatCleanNumber(goal.currentValue)} / ${formatCleanNumber(goal.targetValue)} ${goal.metricUnit}"
+                    ),
+                    style = TabularTextStyles.inlineNumeric,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = BidiUtils.isolateLtr("$percent%"),
+                    style = TabularTextStyles.cardMetric,
+                    color = if (isDone) semantic.success else MaterialTheme.colorScheme.primary
+                )
+            }
+
+            AppProgressBar(
+                progress = ratio,
+                modifier = Modifier.fillMaxWidth(),
+                color = if (isDone) semantic.success else MaterialTheme.colorScheme.primary
+            )
+
+            // Milestone checkpoints + optional custom notes
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(25, 50, 75, 100).forEach { milestone ->
+                    val reached = percent >= milestone
+                    Surface(
+                        shape = PillShape,
+                        color = if (reached) semantic.successContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = BidiUtils.isolateLtr("$milestone%"),
+                            style = TabularTextStyles.compactNumeric,
+                            color = if (reached) semantic.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                goal.targetDateEpochMillis?.let { targetDate ->
+                    Surface(
+                        shape = PillShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = BidiUtils.formatFriendlyDate(targetDate, isAr),
+                            style = TabularTextStyles.compactNumeric,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            if (milestonesText.isNotBlank()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                milestonesText.lines().forEachIndexed { idx, raw ->
+                    val trimmed = raw.trimStart()
+                    val isUnchecked = trimmed.startsWith("[ ] ")
+                    val isChecked = trimmed.startsWith("[x] ")
+                    if (isUnchecked || isChecked) {
+                        val label = trimmed.removePrefix("[ ] ").removePrefix("[x] ")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleMilestoneLine(idx) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isChecked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isChecked) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDecoration = if (isChecked) TextDecoration.LineThrough else TextDecoration.None
+                                ),
+                                color = if (isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else if (raw.isNotBlank()) {
+                        Text(
+                            text = raw,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            val stepSmall = if (goal.targetValue >= 500.0) 100.0 else 1.0
+            val stepLarge = if (goal.targetValue >= 500.0) 500.0 else 5.0
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onIncrement(-stepSmall) },
+                    enabled = goal.currentValue > 0.0,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(BidiUtils.isolateLtr("-${formatCleanNumber(stepSmall)}"))
+                }
+                FilledTonalButton(
+                    onClick = { onIncrement(stepSmall) },
+                    enabled = !isDone,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(BidiUtils.isolateLtr("+${formatCleanNumber(stepSmall)}"))
+                }
+                FilledTonalButton(
+                    onClick = { onIncrement(stepLarge) },
+                    enabled = !isDone,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(BidiUtils.isolateLtr("+${formatCleanNumber(stepLarge)}"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitsOverviewCard(
+    habits: List<HabitEntity>,
+    completedTodayIds: Set<String>,
+    isAr: Boolean
+) {
+    val semantic = MaterialTheme.semanticColors
+    val doneToday = habits.count { it.id in completedTodayIds }
+    val ratio = if (habits.isNotEmpty()) doneToday.toFloat() / habits.size.toFloat() else 0f
+    val topStreak = habits.maxOfOrNull { it.currentStreak } ?: 0
+
+    AccentGradientCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = if (isAr) "إنجاز عادات اليوم" else "Today's Habit Completion",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = BidiUtils.isolateLtr("$doneToday / ${habits.size}"),
+                    style = TabularTextStyles.heroMetric,
+                    color = semantic.success
+                )
+            }
+            Surface(
+                shape = PillShape,
+                color = semantic.warningContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        tint = semantic.onWarningContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isAr) {
+                            "أعلى سلسلة ${BidiUtils.isolateLtr("${topStreak}d")}"
+                        } else {
+                            "Top ${topStreak}d"
+                        },
+                        style = TabularTextStyles.compactNumeric,
+                        color = semantic.onWarningContainer
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        AppProgressBar(
+            progress = ratio.coerceIn(0f, 1f),
+            modifier = Modifier.fillMaxWidth(),
+            color = semantic.success
+        )
+    }
+}
+
+@Composable
+private fun HabitTrackerCard(
+    habit: HabitEntity,
+    completedToday: Boolean,
+    isAr: Boolean,
+    onToggleToday: () -> Unit,
+    onEdit: () -> Unit,
+    onArchive: () -> Unit
+) {
+    val semantic = MaterialTheme.semanticColors
+    val weeklyProgress = if (habit.targetPerWeek > 0) {
+        ((habit.currentStreak % habit.targetPerWeek).let {
+            if (habit.currentStreak > 0 && it == 0) habit.targetPerWeek else it
+        }.toFloat() / habit.targetPerWeek.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Card(
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (completedToday) semantic.success.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleToday)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (completedToday) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (completedToday) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = habit.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isAr) {
+                                "الهدف: ${BidiUtils.isolateLtr("${habit.targetPerWeek}/أسبوع")} • الأفضل: ${BidiUtils.isolateLtr("${habit.bestStreak}d")}"
+                            } else {
+                                "Target: ${habit.targetPerWeek}/wk • Best: ${habit.bestStreak}d"
+                            },
+                            style = TabularTextStyles.compactNumeric,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = PillShape,
+                        color = if (completedToday) semantic.successContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = BidiUtils.isolateLtr("${habit.currentStreak}d"),
+                            style = TabularTextStyles.inlineNumeric,
+                            color = if (completedToday) semantic.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                     var menuOpen by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(30.dp)) {
