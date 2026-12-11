@@ -40,7 +40,13 @@ class BackupRepository(
             walletAccounts = database.walletDao().getAllAccountsOnce().map { it.toDto() },
             walletDebts = database.walletDao().getAllDebtsOnce().map { it.toDto() },
             walletBills = database.walletDao().getAllBillsOnce().map { it.toDto() },
-            reminders = database.reminderDao().getAllOnce().map { it.toDto() }
+            reminders = database.reminderDao().getAllOnce().map { it.toDto() },
+            noteFolders = database.noteFolderDao().getAllOnce().map { it.toDto() },
+            vaultLock = if (prefs.vaultLockType.isNotBlank() && prefs.vaultHash.isNotBlank()) {
+                VaultLockBackupDto(prefs.vaultLockType, prefs.vaultSalt, prefs.vaultHash)
+            } else {
+                null
+            }
         )
         cryptoEngine.encryptPayload(payload, passphrase)
     }
@@ -82,6 +88,7 @@ class BackupRepository(
                 database.focusDao().clearAll()
                 database.goalDao().clearAll()
                 database.noteDao().clearAll()
+                database.noteFolderDao().clearAll()
                 database.resourceDao().clearAll()
                 database.walletDao().clearAll()
                 database.walletDao().clearAllAccounts()
@@ -96,6 +103,7 @@ class BackupRepository(
                 database.goalDao().insertAll(payload.goals.map { it.toEntity() })
                 database.habitDao().insertAllHabits(payload.habits.map { it.toEntity() })
                 database.habitDao().insertAllLogs(payload.habitLogs.map { it.toEntity() })
+                database.noteFolderDao().insertAll(payload.noteFolders.map { it.toEntity() })
                 database.noteDao().insertAll(payload.notes.map { it.toEntity() })
                 database.resourceDao().insertAll(payload.resources.map { it.toEntity() })
                 database.walletDao().insertAll(payload.walletTransactions.map { it.toEntity() })
@@ -109,6 +117,7 @@ class BackupRepository(
                 ?.let { preferencesStore.setThemeMode(it) }
             preferencesStore.setLanguage(AppLanguage.fromCode(payload.languageCode))
             preferencesStore.setCurrencyCode(payload.currencyCode)
+            payload.vaultLock?.let { preferencesStore.setVaultLock(it.type, it.salt, it.hash) }
 
             // Re-arm active offline reminders after restore
             database.reminderDao().getActiveScheduledOnce().forEach { reminder ->

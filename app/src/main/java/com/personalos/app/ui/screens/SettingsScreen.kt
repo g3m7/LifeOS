@@ -50,7 +50,10 @@ fun SettingsScreen(
     onSetDynamicColor: (Boolean) -> Unit,
     onSetAppLock: (Boolean) -> Unit,
     onSetDailyDigest: (Boolean, Int, Int) -> Unit,
-    onOpenReports: () -> Unit
+    onOpenReports: () -> Unit,
+    onSetVault: suspend (String, String) -> Unit,
+    onRemoveVault: suspend (String) -> Boolean,
+    onVerifyVault: suspend (String) -> Boolean
 ) {
     val context = LocalContext.current
     val isAr = settings.language == AppLanguage.ARABIC
@@ -59,6 +62,8 @@ fun SettingsScreen(
     val prefsStore = LocalPreferencesStore.current
     val liveSettings = settings
     var showTimePicker by remember { mutableStateOf(false) }
+    var vaultDialog by remember { mutableStateOf<String?>(null) } // setup | change | remove
+    val hasVault = settings.vaultLockType.isNotBlank() && settings.vaultHash.isNotBlank()
     var currencyMenu by remember { mutableStateOf(false) }
     val appLockAvailable = remember(context) { canUseAppLock(context) }
     val scope = rememberCoroutineScope()
@@ -92,6 +97,31 @@ fun SettingsScreen(
             title = if (isAr) "الإعدادات" else "Settings",
             subtitle = if (isAr) "المظهر واللغة والنسخ المشفر" else "Theme, RTL/LTR & PBKDF2 Encrypted Backup"
         )
+
+        when (vaultDialog) {
+            "setup" -> com.personalos.app.ui.features.VaultSetupDialog(
+                isAr = isAr,
+                onSave = onSetVault,
+                onDone = { vaultDialog = null },
+                onDismiss = { vaultDialog = null }
+            )
+            "change" -> com.personalos.app.ui.features.VaultUnlockDialog(
+                isAr = isAr,
+                lockType = settings.vaultLockType,
+                title = if (isAr) "أدخل القفل الحالي" else "Enter current lock",
+                onSubmit = onVerifyVault,
+                onSuccess = { vaultDialog = "setup" },
+                onDismiss = { vaultDialog = null }
+            )
+            "remove" -> com.personalos.app.ui.features.VaultUnlockDialog(
+                isAr = isAr,
+                lockType = settings.vaultLockType,
+                title = if (isAr) "إزالة القفل (يفتح كل الملاحظات)" else "Remove lock (unlocks all notes)",
+                onSubmit = onRemoveVault,
+                onSuccess = { vaultDialog = null },
+                onDismiss = { vaultDialog = null }
+            )
+        }
 
         if (showTimePicker) {
             val pickerState = rememberTimePickerState(
@@ -248,6 +278,45 @@ fun SettingsScreen(
                                 (if (isAr) "وقت الملخص: " else "Digest time: ") +
                                     BidiUtils.isolateLtr(String.format(java.util.Locale.US, "%02d:%02d", settings.dailyDigestHour, settings.dailyDigestMinute))
                             )
+                        }
+                    }
+                }
+            }
+
+            // Notes lock (pattern / password). Salt + hash travel inside the encrypted backup.
+            item {
+                SettingsCard(title = if (isAr) "قفل الملاحظات" else "Notes lock") {
+                    Text(
+                        text = if (hasVault) {
+                            if (isAr) {
+                                "مفعّل (${if (settings.vaultLockType == "PATTERN") "نمط" else "كلمة مرور"}). بيترفع مع النسخة الاحتياطية ويرجع معها."
+                            } else {
+                                "Active (${if (settings.vaultLockType == "PATTERN") "pattern" else "password"}). It is saved in and restored from your backup."
+                            }
+                        } else {
+                            if (isAr) "اقفل ملاحظة أو مجلد كامل بنمط أو كلمة مرور." else "Lock a note or a whole folder with a pattern or password."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!hasVault) {
+                        FilledTonalButton(
+                            onClick = { vaultDialog = "setup" },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (isAr) "تعيين قفل" else "Set a lock") }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { vaultDialog = "change" },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (isAr) "تغيير" else "Change") }
+                            OutlinedButton(
+                                onClick = { vaultDialog = "remove" },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (isAr) "إزالة" else "Remove") }
                         }
                     }
                 }

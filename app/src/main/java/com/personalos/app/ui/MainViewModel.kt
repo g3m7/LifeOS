@@ -1,5 +1,8 @@
 package com.personalos.app.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.personalos.app.core.security.VaultCrypto
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -626,6 +629,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 completedAt = if (next) now else null,
                 updatedAt = now
             )
+            if (next && task.repeatRule != "NONE") {
+                // Repeating task: completing it opens the next occurrence automatically.
+                val zone = ZoneId.systemDefault()
+                fun shift(base: Long, steps: Long): Long {
+                    val dt = java.time.Instant.ofEpochMilli(base).atZone(zone)
+                    return when (task.repeatRule) {
+                        "DAILY" -> dt.plusDays(steps)
+                        "WEEKLY" -> dt.plusWeeks(steps)
+                        else -> dt.plusMonths(steps)
+                    }.toInstant().toEpochMilli()
+                }
+                val base = task.dueAtEpochMillis ?: now
+                var steps = 1L
+                var nextDue = shift(base, steps)
+                while (nextDue <= now && steps < 800) {
+                    steps++
+                    nextDue = shift(base, steps)
+                }
+                val newId = UUID.randomUUID().toString()
+                database.taskDao().upsert(
+                    task.copy(
+                        id = newId,
+                        notificationId = newId.hashCode(),
+                        notes = task.notes.replace("- [x] ", "- [ ] ").replace("[x] ", "[ ] "),
+                        isCompleted = false,
+                        completedAtEpochMillis = null,
+                        dueAtEpochMillis = nextDue,
+                        reminderAtEpochMillis = task.reminderAtEpochMillis?.let { shift(it, steps) },
+                        isDeleted = false,
+                        deletedAtEpochMillis = null,
+                        createdAtEpochMillis = now,
+                        updatedAtEpochMillis = now
+                    )
+                )
+            }
         }
     }
 
@@ -667,7 +705,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         subtasksAndNotes: String,
         priority: TaskPriority,
         dueAtEpochMillis: Long?,
-        tagsCsv: String
+        tagsCsv: String,
+        repeatRule: String = existing?.repeatRule ?: "NONE"
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -678,6 +717,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 priority = priority,
                 dueAtEpochMillis = dueAtEpochMillis,
                 tagsCsv = tagsCsv.trim(),
+                repeatRule = repeatRule,
                 updatedAtEpochMillis = now
             ) ?: TaskEntity(
                 title = title.trim(),
@@ -685,6 +725,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 priority = priority,
                 dueAtEpochMillis = dueAtEpochMillis,
                 tagsCsv = tagsCsv.trim(),
+                repeatRule = repeatRule,
                 createdAtEpochMillis = now,
                 updatedAtEpochMillis = now
             )
@@ -752,7 +793,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         themeKey: String = existing?.themeKey ?: "default",
         fontSizeSp: Float = existing?.fontSizeSp ?: 15f,
         lineHeightMultiplier: Float = existing?.lineHeightMultiplier ?: 1.4f,
-        attachmentsJson: String = existing?.attachmentsJson ?: "[]"
+        attachmentsJson: String = existing?.attachmentsJson ?: "[]",
+        folderId: String? = existing?.folderId,
+        isLocked: Boolean = existing?.isLocked ?: false
     ) {
         if (title.isBlank() && body.isBlank()) return
         viewModelScope.launch {
@@ -766,6 +809,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 fontSizeSp = fontSizeSp,
                 lineHeightMultiplier = lineHeightMultiplier,
                 attachmentsJson = attachmentsJson,
+                folderId = folderId,
+                isLocked = isLocked,
                 updatedAtEpochMillis = now
             ) ?: NoteEntity(
                 title = title.trim().ifEmpty { "Untitled" },
@@ -776,6 +821,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 fontSizeSp = fontSizeSp,
                 lineHeightMultiplier = lineHeightMultiplier,
                 attachmentsJson = attachmentsJson,
+                folderId = folderId,
+                isLocked = isLocked,
                 createdAtEpochMillis = now,
                 updatedAtEpochMillis = now
             )
@@ -785,6 +832,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteNote(note: NoteEntity) {
         moveToTrash(TrashItemKind.NOTE, note.id)
+    }
+
+    // --- Note folders, bulk actions, lock vault ---
+    val noteFoldersFlow: StateFlow<List<NoteFolderEntity>> = database.noteFolderDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _vaultUnlocked = MutableStateFlow(false)
+    val vaultUnlocked: StateFlow<Boolean> = _vaultUnlocked
+
+    fun lockVault() {
+        _vaultUnlocked.value = false
+    }
+
+    /** Checks the typed password / pattern digits; unlocks the session on success. */
+    suspend fun unlockVault(secret: String): Boolean = withContext(Dispatchers.Default) {
+        val s = preferencesStore.readSettingsOnce()
+        val ok = VaultCrypto.verify(secret, s.vaultSalt, s.vaultHash)
+        if (ok) _vaultUnlocked.value = true
+        ok
+    }
+
+    suspend fun setVaultCredential(type: String, secret: String) = withContext(Dispatchers.Default) {
+        val salt = VaultCrypto.newSalt()
+        preferencesStore.setVaultLock(type, salt, VaultCrypto.hash(secret, salt))
+        _vaultUnlocked.value = true
+    }
+
+    /** Removes the credential (requires the current one) and unlocks every note and folder. */
+    suspend fun removeVaultCredential(currentSecret: String): Boolean = withContext(Dispatchers.Default) {
+        val s = preferencesStore.readSettingsOnce()
+        if (!VaultCrypto.verify(currentSecret, s.vaultSalt, s.vaultHash)) return@withContext false
+        database.noteDao().unlockAllNotes()
+        database.noteFolderDao().unlockAllFolders()
+        preferencesStore.clearVaultLock()
+        _vaultUnlocked.value = false
+        true
+    }
+
+    fun saveNoteFolder(existing: NoteFolderEntity?, name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val folder = existing?.copy(name = clean) ?: NoteFolderEntity(
+                name = clean,
+                sortOrder = noteFoldersFlow.value.size
+            )
+            database.noteFolderDao().upsert(folder)
+        }
+    }
+
+    fun setNoteFolderLocked(folder: NoteFolderEntity, locked: Boolean) {
+        viewModelScope.launch { database.noteFolderDao().upsert(folder.copy(isLocked = locked)) }
+    }
+
+    /** Deleting a folder keeps its notes: they move back to "All". */
+    fun deleteNoteFolder(folder: NoteFolderEntity) {
+        viewModelScope.launch {
+            database.noteDao().clearFolder(folder.id)
+            database.noteFolderDao().deleteById(folder.id)
+        }
+    }
+
+    fun moveNotesToFolder(ids: Collection<String>, folderId: String?) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            database.noteDao().moveToFolder(ids.toList(), folderId, System.currentTimeMillis())
+        }
+    }
+
+    fun setNotesLocked(ids: Collection<String>, locked: Boolean) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            database.noteDao().setLocked(ids.toList(), locked, System.currentTimeMillis())
+        }
+    }
+
+    fun setNotesPinned(ids: Collection<String>, pinned: Boolean) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            database.noteDao().setPinned(ids.toList(), pinned, System.currentTimeMillis())
+        }
+    }
+
+    fun trashNotes(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            database.noteDao().moveManyToTrash(ids.toList(), System.currentTimeMillis())
+        }
+    }
+
+    fun restoreNotes(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch { database.noteDao().restoreMany(ids.toList()) }
+    }
+
+    fun convertNoteToTask(note: NoteEntity, isAr: Boolean) {
+        saveTask(null, note.title, note.body, TaskPriority.MEDIUM, null, note.tagsCsv)
+        emitFeedback(if (isAr) "تم إنشاء مهمة من الملاحظة" else "Task created from note", false)
+    }
+
+    fun convertNoteToReminder(note: NoteEntity, isAr: Boolean) {
+        val tomorrow9 = LocalDate.now(ZoneId.systemDefault()).plusDays(1)
+            .atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        saveReminder(null, note.title.ifBlank { "Note" }, note.body.take(200), tomorrow9, RepeatRule.NONE)
+        emitFeedback(if (isAr) "تم ضبط تنبيه غداً 9:00 ص" else "Reminder set for tomorrow 9:00", false)
     }
 
     // --- Reminder actions (Unified Notification Center across all sections) ---

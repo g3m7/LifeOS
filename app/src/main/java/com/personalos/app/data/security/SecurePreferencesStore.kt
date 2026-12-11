@@ -90,6 +90,10 @@ data class UserSettingsState(
     val dailyDigestHour: Int = 8,
     val dailyDigestMinute: Int = 0,
     val onboardingDone: Boolean = false,
+    /** Notes-lock credential: type is PASSWORD / PATTERN, or empty when no lock is set. */
+    val vaultLockType: String = "",
+    val vaultSalt: String = "",
+    val vaultHash: String = "",
     /** false until the first DataStore emission, so the UI never flashes defaults (language / onboarding / lock). */
     val isLoaded: Boolean = false
 ) {
@@ -124,6 +128,9 @@ class SecurePreferencesStore(
         val DIGEST_HOUR = intPreferencesKey("daily_digest_hour")
         val DIGEST_MINUTE = intPreferencesKey("daily_digest_minute")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val VAULT_TYPE = stringPreferencesKey("vault_lock_type")
+        val VAULT_SALT = stringPreferencesKey("vault_lock_salt")
+        val VAULT_HASH = stringPreferencesKey("vault_lock_hash")
     }
 
     val settingsFlow: Flow<UserSettingsState> = context.personalOsDataStore.data.map { prefs ->
@@ -146,6 +153,9 @@ class SecurePreferencesStore(
             dailyDigestHour = prefs[Keys.DIGEST_HOUR] ?: 8,
             dailyDigestMinute = prefs[Keys.DIGEST_MINUTE] ?: 0,
             onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
+            vaultLockType = prefs[Keys.VAULT_TYPE] ?: "",
+            vaultSalt = prefs[Keys.VAULT_SALT] ?: "",
+            vaultHash = prefs[Keys.VAULT_HASH] ?: "",
             isLoaded = true
         )
     }
@@ -175,6 +185,22 @@ class SecurePreferencesStore(
             it[Keys.DIGEST_ENABLED] = enabled
             it[Keys.DIGEST_HOUR] = hour.coerceIn(0, 23)
             it[Keys.DIGEST_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setVaultLock(type: String, salt: String, hash: String) {
+        context.personalOsDataStore.edit {
+            it[Keys.VAULT_TYPE] = type
+            it[Keys.VAULT_SALT] = salt
+            it[Keys.VAULT_HASH] = hash
+        }
+    }
+
+    suspend fun clearVaultLock() {
+        context.personalOsDataStore.edit {
+            it.remove(Keys.VAULT_TYPE)
+            it.remove(Keys.VAULT_SALT)
+            it.remove(Keys.VAULT_HASH)
         }
     }
 

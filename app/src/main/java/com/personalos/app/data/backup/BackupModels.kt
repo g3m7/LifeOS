@@ -45,7 +45,10 @@ data class PersonalOsBackupPayload(
     val walletTransactions: List<WalletTransactionBackupDto> = emptyList(),
     val walletDebts: List<WalletDebtBackupDto> = emptyList(),
     val walletBills: List<WalletBillBackupDto> = emptyList(),
-    val reminders: List<ReminderBackupDto> = emptyList()
+    val reminders: List<ReminderBackupDto> = emptyList(),
+    val noteFolders: List<NoteFolderBackupDto> = emptyList(),
+    /** Notes-lock credential (salt + PBKDF2 hash only). Restored together with the notes it protects. */
+    val vaultLock: VaultLockBackupDto? = null
 )
 
 @Serializable
@@ -77,7 +80,8 @@ data class TaskBackupDto(
     val tagsCsv: String,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val repeatRule: String = "NONE"
 )
 
 @Serializable
@@ -154,7 +158,25 @@ data class NoteBackupDto(
     val attachmentsJson: String = "[]",
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val folderId: String? = null,
+    val isLocked: Boolean = false
+)
+
+@Serializable
+data class NoteFolderBackupDto(
+    val id: String,
+    val name: String,
+    val isLocked: Boolean = false,
+    val sortOrder: Int = 0,
+    val createdAtEpochMillis: Long = 0L
+)
+
+@Serializable
+data class VaultLockBackupDto(
+    val type: String,
+    val salt: String,
+    val hash: String
 )
 
 @Serializable
@@ -282,7 +304,8 @@ fun TaskEntity.toDto() = TaskBackupDto(
     tagsCsv = tagsCsv,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
-    updatedAtEpochMillis = updatedAtEpochMillis
+    updatedAtEpochMillis = updatedAtEpochMillis,
+    repeatRule = repeatRule
 )
 
 fun TaskBackupDto.toEntity() = TaskEntity(
@@ -299,7 +322,8 @@ fun TaskBackupDto.toEntity() = TaskEntity(
     tagsCsv = tagsCsv,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
-    updatedAtEpochMillis = updatedAtEpochMillis
+    updatedAtEpochMillis = updatedAtEpochMillis,
+    repeatRule = repeatRule
 )
 
 fun ScheduleEventEntity.toDto() = ScheduleEventBackupDto(
@@ -426,7 +450,9 @@ fun NoteEntity.toDto() = NoteBackupDto(
     attachmentsJson = attachmentsJson,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
-    updatedAtEpochMillis = updatedAtEpochMillis
+    updatedAtEpochMillis = updatedAtEpochMillis,
+    folderId = folderId,
+    isLocked = isLocked
 )
 
 fun NoteBackupDto.toEntity() = NoteEntity(
@@ -441,7 +467,25 @@ fun NoteBackupDto.toEntity() = NoteEntity(
     attachmentsJson = attachmentsJson,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis,
-    updatedAtEpochMillis = updatedAtEpochMillis
+    updatedAtEpochMillis = updatedAtEpochMillis,
+    folderId = folderId,
+    isLocked = isLocked
+)
+
+fun NoteFolderEntity.toDto() = NoteFolderBackupDto(
+    id = id,
+    name = name,
+    isLocked = isLocked,
+    sortOrder = sortOrder,
+    createdAtEpochMillis = createdAtEpochMillis
+)
+
+fun NoteFolderBackupDto.toEntity() = NoteFolderEntity(
+    id = id,
+    name = name,
+    isLocked = isLocked,
+    sortOrder = sortOrder,
+    createdAtEpochMillis = createdAtEpochMillis
 )
 
 fun ResourceEntity.toDto() = ResourceBackupDto(

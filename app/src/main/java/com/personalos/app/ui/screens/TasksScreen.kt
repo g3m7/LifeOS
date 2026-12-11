@@ -56,7 +56,7 @@ fun TasksScreen(
     onToggleComplete: (TaskEntity) -> Unit,
     onToggleSubtask: (TaskEntity, Int) -> Unit,
     onQuickReschedule: (TaskEntity, Long?) -> Unit,
-    onSaveTask: (TaskEntity?, String, String, TaskPriority, Long?, String) -> Unit,
+    onSaveTask: (TaskEntity?, String, String, TaskPriority, Long?, String, String) -> Unit,
     onDeleteTask: (TaskEntity) -> Unit,
     onRestoreTask: (TaskEntity) -> Unit = {}
 ) {
@@ -261,11 +261,11 @@ fun TasksScreen(
             isAr = isAr,
             isDark = isDark,
             onDismiss = { showSheet = false },
-            onSave = { title, notes, priority, dueMillis, tags, chosenTheme ->
+            onSave = { title, notes, priority, dueMillis, tags, chosenTheme, repeat ->
                 editingTask?.let { existing ->
                     scope.launch { prefsStore.setItemTheme("task_${existing.id}", chosenTheme) }
                 }
-                onSaveTask(editingTask, title, notes, priority, dueMillis, tags)
+                onSaveTask(editingTask, title, notes, priority, dueMillis, tags, repeat)
                 showSheet = false
             }
         )
@@ -292,7 +292,7 @@ fun TasksScreen(
             isAr = isAr,
             onRestore = { rec ->
                 val prio = runCatching { TaskPriority.valueOf(rec.extraMeta) }.getOrDefault(TaskPriority.MEDIUM)
-                onSaveTask(null, rec.title, rec.body, prio, null, rec.tagsCsv)
+                onSaveTask(null, rec.title, rec.body, prio, null, rec.tagsCsv, "NONE")
                 scope.launch { prefsStore.removeFromTrash(rec.id) }
             },
             onDeleteForever = { rec ->
@@ -419,6 +419,17 @@ private fun TaskCard(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
+                        }
+                        if (task.repeatRule != "NONE") {
+                            Text(
+                                text = "\u21BB " + when (task.repeatRule) {
+                                    "DAILY" -> if (isAr) "يومي" else "Daily"
+                                    "WEEKLY" -> if (isAr) "أسبوعي" else "Weekly"
+                                    else -> if (isAr) "شهري" else "Monthly"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         task.tagsCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { tag ->
                             Text(
@@ -552,8 +563,9 @@ private fun TaskEditorBottomSheet(
     isAr: Boolean,
     isDark: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String, TaskPriority, Long?, String, CardThemePreset) -> Unit
+    onSave: (String, String, TaskPriority, Long?, String, CardThemePreset, String) -> Unit
 ) {
+    var repeat by remember(existing) { mutableStateOf(existing?.repeatRule ?: "NONE") }
     var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
     var subtasksText by remember(existing) { mutableStateOf(existing?.notes ?: "[ ] ") }
     var priority by remember(existing) { mutableStateOf(existing?.priority ?: TaskPriority.MEDIUM) }
@@ -580,7 +592,7 @@ private fun TaskEditorBottomSheet(
                 2 -> now + TimeUnit.DAYS.toMillis(1)
                 else -> now + TimeUnit.DAYS.toMillis(7)
             }
-            onSave(title, subtasksText, priority, resolvedDue, tagsCsv, chosenTheme)
+            onSave(title, subtasksText, priority, resolvedDue, tagsCsv, chosenTheme, repeat)
         }
     ) {
         OutlinedTextField(
@@ -620,6 +632,20 @@ private fun TaskEditorBottomSheet(
                 }
             },
             onSelect = { dueOption = it }
+        )
+        Text(text = if (isAr) "التكرار" else "Repeat", style = MaterialTheme.typography.labelMedium)
+        FilterChipRow(
+            items = listOf("NONE", "DAILY", "WEEKLY", "MONTHLY"),
+            selected = repeat,
+            labelFor = { r ->
+                when (r) {
+                    "DAILY" -> if (isAr) "يومي" else "Daily"
+                    "WEEKLY" -> if (isAr) "أسبوعي" else "Weekly"
+                    "MONTHLY" -> if (isAr) "شهري" else "Monthly"
+                    else -> if (isAr) "بدون" else "Never"
+                }
+            },
+            onSelect = { repeat = it }
         )
         OutlinedTextField(
             value = tagsCsv,

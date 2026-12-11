@@ -242,6 +242,27 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE isDeleted = 0")
     suspend fun getAllOnce(): List<NoteEntity>
 
+    @Query("UPDATE notes SET folderId = :folderId, updatedAtEpochMillis = :now WHERE id IN (:ids)")
+    suspend fun moveToFolder(ids: List<String>, folderId: String?, now: Long)
+
+    @Query("UPDATE notes SET isLocked = :locked, updatedAtEpochMillis = :now WHERE id IN (:ids)")
+    suspend fun setLocked(ids: List<String>, locked: Boolean, now: Long)
+
+    @Query("UPDATE notes SET isPinned = :pinned, updatedAtEpochMillis = :now WHERE id IN (:ids)")
+    suspend fun setPinned(ids: List<String>, pinned: Boolean, now: Long)
+
+    @Query("UPDATE notes SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id IN (:ids)")
+    suspend fun moveManyToTrash(ids: List<String>, deletedAt: Long)
+
+    @Query("UPDATE notes SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id IN (:ids)")
+    suspend fun restoreMany(ids: List<String>)
+
+    @Query("UPDATE notes SET folderId = NULL WHERE folderId = :folderId")
+    suspend fun clearFolder(folderId: String)
+
+    @Query("UPDATE notes SET isLocked = 0")
+    suspend fun unlockAllNotes()
+
     @Upsert
     suspend fun upsert(note: NoteEntity)
 
@@ -261,6 +282,30 @@ interface NoteDao {
     suspend fun delete(note: NoteEntity)
 
     @Query("DELETE FROM notes")
+    suspend fun clearAll()
+}
+
+@Dao
+interface NoteFolderDao {
+    @Query("SELECT * FROM note_folders ORDER BY sortOrder ASC, createdAtEpochMillis ASC")
+    fun observeAll(): Flow<List<NoteFolderEntity>>
+
+    @Query("SELECT * FROM note_folders")
+    suspend fun getAllOnce(): List<NoteFolderEntity>
+
+    @Upsert
+    suspend fun upsert(folder: NoteFolderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<NoteFolderEntity>)
+
+    @Query("DELETE FROM note_folders WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("UPDATE note_folders SET isLocked = 0")
+    suspend fun unlockAllFolders()
+
+    @Query("DELETE FROM note_folders")
     suspend fun clearAll()
 }
 

@@ -148,12 +148,30 @@ fun AccentGradientCard(
     endColor: Color = MaterialTheme.semanticColors.cardGradientEnd,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val brush = Brush.linearGradient(colors = listOf(startColor, endColor))
     val shape = MaterialTheme.shapes.medium
 
-    if (onClick != null) {
+    if (onClick != null && onLongClick != null) {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            shape = shape,
+            border = BorderStroke(1.dp, borderColor),
+            color = Color.Transparent
+        ) {
+            Column(
+                modifier = Modifier
+                    .background(brush)
+                    .padding(16.dp),
+                content = content
+            )
+        }
+    } else if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier.fillMaxWidth(),

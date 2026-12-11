@@ -72,6 +72,19 @@ fun AppScaffold(viewModel: MainViewModel) {
     var searchOpen by remember { mutableStateOf(false) }
     var quickAddOpen by remember { mutableStateOf(false) }
 
+    // The notes vault re-locks when you leave Notes or send the app to the background.
+    LaunchedEffect(currentDestination) {
+        if (currentDestination != Destination.NOTES) viewModel.lockVault()
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) viewModel.lockVault()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val timer = viewModel.focusTimer
     // The focus timer lives in the ViewModel; its ticker runs here so it keeps going on every screen.
     LaunchedEffect(timer.running, timer.mode) {
@@ -172,7 +185,7 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onToggleComplete = viewModel::toggleTaskCompleted,
                             onToggleSubtask = viewModel::toggleTaskSubtask,
                             onQuickReschedule = viewModel::quickRescheduleTask,
-                            onSaveTask = viewModel::saveTask,
+                            onSaveTask = { e, t, n, p, d, tags, rep -> viewModel.saveTask(e, t, n, p, d, tags, rep) },
                             onDeleteTask = viewModel::deleteTask,
                             onRestoreTask = viewModel::restoreTask
                         )
@@ -199,15 +212,8 @@ fun AppScaffold(viewModel: MainViewModel) {
                             )
 
                         Destination.NOTES -> NotesScreen(
-                            state = notesState,
-                            language = settings.language,
-                            onSelectFilter = viewModel::setNoteFilter,
-                            onSelectTag = viewModel::setNoteTagFilter,
-                            onTogglePin = viewModel::toggleNotePinned,
-                            onToggleChecklistLine = viewModel::toggleNoteChecklistLine,
-                            onSaveNote = viewModel::saveNote,
-                            onDeleteNote = viewModel::deleteNote,
-                            onRestoreNote = viewModel::restoreNote
+                            viewModel = viewModel,
+                            language = settings.language
                         )
 
                         Destination.WALLET -> WalletScreen(
@@ -254,7 +260,10 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onSetDynamicColor = viewModel::setUseDynamicColor,
                             onSetAppLock = viewModel::setAppLockEnabled,
                             onSetDailyDigest = viewModel::setDailyDigest,
-                            onOpenReports = { viewModel.navigateTo(Destination.REPORTS) }
+                            onOpenReports = { viewModel.navigateTo(Destination.REPORTS) },
+                            onSetVault = viewModel::setVaultCredential,
+                            onRemoveVault = viewModel::removeVaultCredential,
+                            onVerifyVault = viewModel::unlockVault
                         )
                     }
                 }

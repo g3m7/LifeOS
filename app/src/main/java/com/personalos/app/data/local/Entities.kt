@@ -59,7 +59,9 @@ data class TaskEntity(
     val isDeleted: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
-    val updatedAtEpochMillis: Long = System.currentTimeMillis()
+    val updatedAtEpochMillis: Long = System.currentTimeMillis(),
+    /** NONE, DAILY, WEEKLY or MONTHLY. A new open copy is created when a repeating task is completed. */
+    val repeatRule: String = "NONE"
 )
 
 @Entity(
@@ -166,7 +168,18 @@ data class NoteEntity(
     val isDeleted: Boolean = false,
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
-    val updatedAtEpochMillis: Long = System.currentTimeMillis()
+    val updatedAtEpochMillis: Long = System.currentTimeMillis(),
+    val folderId: String? = null,
+    val isLocked: Boolean = false
+)
+
+@Entity(tableName = "note_folders")
+data class NoteFolderEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val isLocked: Boolean = false,
+    val sortOrder: Int = 0,
+    val createdAtEpochMillis: Long = System.currentTimeMillis()
 )
 
 @Entity(

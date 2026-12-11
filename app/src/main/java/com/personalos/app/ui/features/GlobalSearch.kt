@@ -79,6 +79,10 @@ fun GlobalSearchOverlay(
 ) {
     val tasks by viewModel.allTasksFlow.collectAsStateWithLifecycle()
     val notes by viewModel.allNotesFlow.collectAsStateWithLifecycle()
+    val noteFolders by viewModel.noteFoldersFlow.collectAsStateWithLifecycle()
+    val vaultSettings = com.personalos.app.ui.components.LocalUserSettings.current
+    val hasVault = vaultSettings.vaultLockType.isNotBlank() && vaultSettings.vaultHash.isNotBlank()
+    val lockedFolderIds = remember(noteFolders) { noteFolders.filter { it.isLocked }.map { it.id }.toSet() }
     val reminders by viewModel.allRemindersFlow.collectAsStateWithLifecycle()
     val projects by viewModel.projectsFlow.collectAsStateWithLifecycle()
     val events by viewModel.scheduleFlow.collectAsStateWithLifecycle()
@@ -95,15 +99,21 @@ fun GlobalSearchOverlay(
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
     val q = query.trim()
-    val hits: List<SearchHit> = remember(q, tasks, notes, reminders, projects, events, resources, goals, habits, txs) {
+    val hits: List<SearchHit> = remember(q, tasks, notes, hasVault, lockedFolderIds, reminders, projects, events, resources, goals, habits, txs) {
         if (q.length < 2) {
             emptyList()
         } else {
             buildList {
                 tasks.filter { it.title.hasText(q) || it.notes.hasText(q) || it.tagsCsv.hasText(q) }
                     .forEach { add(SearchHit("t_${it.id}", it.title, it.notes.lineSequence().firstOrNull().orEmpty(), Icons.Rounded.CheckCircle, Destination.TASKS, 0)) }
-                notes.filter { it.title.hasText(q) || it.body.hasText(q) || it.tagsCsv.hasText(q) }
-                    .forEach { add(SearchHit("n_${it.id}", it.title, it.body.lineSequence().firstOrNull().orEmpty(), Icons.Rounded.Description, Destination.NOTES, 1)) }
+                // Locked notes (and notes inside locked folders) are searchable by title only; their text stays hidden.
+                notes.filter { n ->
+                    val locked = hasVault && (n.isLocked || (n.folderId != null && n.folderId in lockedFolderIds))
+                    n.title.hasText(q) || n.tagsCsv.hasText(q) || (!locked && n.body.hasText(q))
+                }.forEach { n ->
+                    val locked = hasVault && (n.isLocked || (n.folderId != null && n.folderId in lockedFolderIds))
+                    add(SearchHit("n_${n.id}", n.title, if (locked) "" else n.body.lineSequence().firstOrNull().orEmpty(), Icons.Rounded.Description, Destination.NOTES, 1))
+                }
                 reminders.filter { it.title.hasText(q) || it.body.hasText(q) }
                     .forEach { add(SearchHit("r_${it.id}", it.title, it.body, Icons.Rounded.NotificationsActive, Destination.REMINDERS, 2)) }
                 projects.filter { it.title.hasText(q) || it.description.hasText(q) }
