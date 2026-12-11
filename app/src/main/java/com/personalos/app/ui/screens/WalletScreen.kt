@@ -1,5 +1,8 @@
 package com.personalos.app.ui.screens
 
+import com.personalos.app.ui.components.rememberFabVisible
+import com.personalos.app.ui.components.AppFab
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,6 +101,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import com.personalos.app.ui.components.AppProgressBar
 
 enum class WalletSectionTab { ACCOUNTS, TRANSACTIONS, DEBTS, BILLS }
 
@@ -124,7 +128,8 @@ fun WalletScreen(
 
     val isAr = settings.language == AppLanguage.ARABIC
     val currencyCode = settings.currencyCode
-    val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val fabVisible = rememberFabVisible(listState)
 
     var activeTab by remember { mutableStateOf(WalletSectionTab.ACCOUNTS) }
     var txFilter by remember { mutableStateOf<TransactionType?>(null) }
@@ -170,6 +175,7 @@ fun WalletScreen(
             )
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = rememberScreenListPadding(hasFab = true),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -391,7 +397,7 @@ fun WalletScreen(
             }
         }
 
-        FloatingActionButton(
+        AppFab(
             onClick = {
                 when (activeTab) {
                     WalletSectionTab.ACCOUNTS -> {
@@ -403,18 +409,11 @@ fun WalletScreen(
                     WalletSectionTab.BILLS -> showBillSheet = true
                 }
             },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = fabBottomPadding)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = if (isAr) "إضافة" else "Add"
-            )
-        }
+            icon = Icons.Rounded.Add,
+            contentDescription = if (isAr) "إضافة" else "Add",
+            visible = fabVisible,
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
     }
 
     pendingDelete?.let { target ->
@@ -910,7 +909,7 @@ private fun TransactionLedgerCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${accountName ?: tx.category} • ${BidiUtils.formatShortDate(tx.occurredAtEpochMillis)}",
+                        text = "${accountName ?: tx.category} • ${BidiUtils.formatFriendlyDate(tx.occurredAtEpochMillis, isAr)}",
                         style = TabularTextStyles.compactNumeric,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1067,8 +1066,8 @@ private fun DebtCard(
                 color = if (debt.isSettled) semantic.success else MaterialTheme.colorScheme.onSurface
             )
 
-            LinearProgressIndicator(
-                progress = { if (debt.isSettled) 1f else 0.25f },
+            AppProgressBar(
+                progress = if (debt.isSettled) 1f else 0.25f,
                 modifier = Modifier.fillMaxWidth(),
                 color = if (debt.isSettled) semantic.success else MaterialTheme.colorScheme.primary
             )
@@ -1081,7 +1080,7 @@ private fun DebtCard(
                 Text(
                     text = debt.dueAtEpochMillis?.let {
                         val prefix = if (isAr) "الاستحقاق:" else "Due:"
-                        "$prefix ${BidiUtils.formatShortDate(it)}"
+                        "$prefix ${BidiUtils.formatFriendlyDate(it, isAr)}"
                     } ?: if (isAr) "بدون تاريخ استحقاق" else "No due date",
                     style = TabularTextStyles.compactNumeric,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1151,7 +1150,7 @@ private fun RecurringBillCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${if (isAr) "الاستحقاق:" else "Due:"} ${BidiUtils.formatShortDate(bill.dueAtEpochMillis)}",
+                        text = "${if (isAr) "الاستحقاق:" else "Due:"} ${BidiUtils.formatFriendlyDate(bill.dueAtEpochMillis, isAr)}",
                         style = TabularTextStyles.compactNumeric,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

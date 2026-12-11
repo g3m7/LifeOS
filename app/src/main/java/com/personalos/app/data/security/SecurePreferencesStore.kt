@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.personalos.app.ui.theme.AppLanguage
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 private val Context.personalOsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "personal_os_prefs"
@@ -80,7 +83,15 @@ data class UserSettingsState(
     val globalAccentTheme: CardThemePreset = CardThemePreset.DEFAULT,
     val pageThemes: Map<String, CardThemePreset> = emptyMap(),
     val itemThemes: Map<String, CardThemePreset> = emptyMap(),
-    val trashItems: List<TrashedItemRecord> = emptyList()
+    val trashItems: List<TrashedItemRecord> = emptyList(),
+    val useDynamicColor: Boolean = false,
+    val appLockEnabled: Boolean = false,
+    val dailyDigestEnabled: Boolean = false,
+    val dailyDigestHour: Int = 8,
+    val dailyDigestMinute: Int = 0,
+    val onboardingDone: Boolean = false,
+    /** false until the first DataStore emission, so the UI never flashes defaults (language / onboarding / lock). */
+    val isLoaded: Boolean = false
 ) {
     fun resolveThemeFor(pageKey: String, itemId: String? = null): CardThemePreset {
         if (itemId != null) {
@@ -107,6 +118,12 @@ class SecurePreferencesStore(
         val PAGE_THEMES_JSON = stringPreferencesKey("page_themes_json")
         val ITEM_THEMES_JSON = stringPreferencesKey("item_themes_json")
         val TRASH_ITEMS_JSON = stringPreferencesKey("trash_items_json")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val APP_LOCK = booleanPreferencesKey("app_lock_enabled")
+        val DIGEST_ENABLED = booleanPreferencesKey("daily_digest_enabled")
+        val DIGEST_HOUR = intPreferencesKey("daily_digest_hour")
+        val DIGEST_MINUTE = intPreferencesKey("daily_digest_minute")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
     }
 
     val settingsFlow: Flow<UserSettingsState> = context.personalOsDataStore.data.map { prefs ->
@@ -114,14 +131,22 @@ class SecurePreferencesStore(
             themeMode = prefs[Keys.THEME_MODE]
                 ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
                 ?: AppThemeMode.SYSTEM,
-            language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
+            // First launch (nothing stored yet): follow the device language.
+            language = AppLanguage.fromCode(prefs[Keys.LANGUAGE] ?: Locale.getDefault().language),
             currencyCode = prefs[Keys.CURRENCY] ?: "EGP",
             githubGistId = prefs[Keys.GITHUB_GIST_ID] ?: "",
             hasGithubToken = !prefs[Keys.ENCRYPTED_GITHUB_TOKEN].isNullOrBlank(),
             globalAccentTheme = CardThemePreset.fromId(prefs[Keys.GLOBAL_ACCENT_THEME]),
             pageThemes = decodeThemeMap(prefs[Keys.PAGE_THEMES_JSON]),
             itemThemes = decodeThemeMap(prefs[Keys.ITEM_THEMES_JSON]),
-            trashItems = decodeTrashList(prefs[Keys.TRASH_ITEMS_JSON])
+            trashItems = decodeTrashList(prefs[Keys.TRASH_ITEMS_JSON]),
+            useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            appLockEnabled = prefs[Keys.APP_LOCK] ?: false,
+            dailyDigestEnabled = prefs[Keys.DIGEST_ENABLED] ?: false,
+            dailyDigestHour = prefs[Keys.DIGEST_HOUR] ?: 8,
+            dailyDigestMinute = prefs[Keys.DIGEST_MINUTE] ?: 0,
+            onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
+            isLoaded = true
         )
     }
 
@@ -136,6 +161,29 @@ class SecurePreferencesStore(
     suspend fun setCurrencyCode(code: String) {
         context.personalOsDataStore.edit { it[Keys.CURRENCY] = code.trim().uppercase() }
     }
+
+    suspend fun setUseDynamicColor(enabled: Boolean) {
+        context.personalOsDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.personalOsDataStore.edit { it[Keys.APP_LOCK] = enabled }
+    }
+
+    suspend fun setDailyDigest(enabled: Boolean, hour: Int, minute: Int) {
+        context.personalOsDataStore.edit {
+            it[Keys.DIGEST_ENABLED] = enabled
+            it[Keys.DIGEST_HOUR] = hour.coerceIn(0, 23)
+            it[Keys.DIGEST_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setOnboardingDone(done: Boolean) {
+        context.personalOsDataStore.edit { it[Keys.ONBOARDING_DONE] = done }
+    }
+
+    /** One-shot read used by background receivers (digest / boot) that have no Compose state. */
+    suspend fun readSettingsOnce(): UserSettingsState = settingsFlow.first()
 
     suspend fun setGithubGistId(gistId: String) {
         context.personalOsDataStore.edit { it[Keys.GITHUB_GIST_ID] = gistId.trim() }

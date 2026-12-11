@@ -1,5 +1,7 @@
 package com.personalos.app.ui.shell
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,11 +19,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personalos.app.ui.MainViewModel
+import com.personalos.app.ui.components.LocalOnOpenSearch
+import com.personalos.app.ui.components.LocalOnQuickAdd
+import com.personalos.app.ui.components.LocalPreferencesStore
+import com.personalos.app.ui.components.LocalShowUndo
+import com.personalos.app.ui.components.LocalUserSettings
+import com.personalos.app.ui.features.AppLockGate
+import com.personalos.app.ui.features.GlobalSearchOverlay
+import com.personalos.app.ui.features.OnboardingScreen
+import com.personalos.app.ui.features.QuickAddSheet
+import com.personalos.app.ui.screens.ReportsScreen
+import kotlinx.coroutines.launch
 import com.personalos.app.ui.navigation.Destination
 import com.personalos.app.ui.navigation.DoubleBottomNavBar
 import com.personalos.app.ui.navigation.DoubleNavMetrics
@@ -51,7 +67,35 @@ fun AppScaffold(viewModel: MainViewModel) {
     val remindersState by viewModel.remindersUiState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val isAr = settings.language == AppLanguage.ARABIC
+    var searchOpen by remember { mutableStateOf(false) }
+    var quickAddOpen by remember { mutableStateOf(false) }
+
+    val timer = viewModel.focusTimer
+    // The focus timer lives in the ViewModel; its ticker runs here so it keeps going on every screen.
+    LaunchedEffect(timer.running, timer.mode) {
+        timer.runTicker { minutes ->
+            viewModel.logCompletedFocusSession(timer.label, minutes)
+        }
+    }
+
+    // Back from any screen returns to Today first, instead of leaving the app.
+    BackHandler(enabled = currentDestination != Destination.TODAY && !searchOpen && !quickAddOpen) {
+        viewModel.navigateTo(Destination.TODAY)
+    }
+
+    val showUndo: (String, String, () -> Unit) -> Unit = { message, actionLabel, onAction ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) onAction()
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.feedback.collect { fb ->
@@ -61,13 +105,37 @@ fun AppScaffold(viewModel: MainViewModel) {
 
     PersonalOsTheme(
         themeMode = settings.themeMode,
-        language = settings.language
+        language = settings.language,
+        useDynamicColor = settings.useDynamicColor
     ) {
+        if (!settings.isLoaded) {
+            // Wait for the first DataStore read so language / lock / onboarding never flash defaults.
+            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+            return@PersonalOsTheme
+        }
+        if (!settings.onboardingDone) {
+            OnboardingScreen(
+                settings = settings,
+                onSetLanguage = viewModel::setLanguage,
+                onSetTheme = viewModel::setThemeMode,
+                onFinish = viewModel::finishOnboarding
+            )
+            return@PersonalOsTheme
+        }
+        AppLockGate(enabled = settings.appLockEnabled, isAr = isAr) {
         val systemNavBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val safeBottomPadding = PaddingValues(
             bottom = DoubleNavMetrics.TotalBarContentHeight + systemNavBottom + 16.dp
         )
 
+        CompositionLocalProvider(
+            LocalUserSettings provides settings,
+            LocalPreferencesStore provides viewModel.preferencesStore,
+            LocalOnOpenSearch provides { searchOpen = true },
+            LocalOnQuickAdd provides { quickAddOpen = true },
+            LocalShowUndo provides showUndo
+        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -105,33 +173,30 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onToggleSubtask = viewModel::toggleTaskSubtask,
                             onQuickReschedule = viewModel::quickRescheduleTask,
                             onSaveTask = viewModel::saveTask,
-                            onDeleteTask = viewModel::deleteTask
+                            onDeleteTask = viewModel::deleteTask,
+                            onRestoreTask = viewModel::restoreTask
                         )
 
-                        Destination.PROJECTS -> ProjectsScheduleResourcesScreen(
-                            viewModel = viewModel,
-                            initialTab = WorkspaceHubTab.PROJECTS
-                        )
+                        // Hub destinations share ONE branch so tab state survives switching between them.
+                        Destination.PROJECTS, Destination.SCHEDULE, Destination.RESOURCES ->
+                            ProjectsScheduleResourcesScreen(
+                                viewModel = viewModel,
+                                initialTab = when (currentDestination) {
+                                    Destination.SCHEDULE -> WorkspaceHubTab.SCHEDULE
+                                    Destination.RESOURCES -> WorkspaceHubTab.RESOURCES
+                                    else -> WorkspaceHubTab.PROJECTS
+                                }
+                            )
 
-                        Destination.SCHEDULE -> ProjectsScheduleResourcesScreen(
-                            viewModel = viewModel,
-                            initialTab = WorkspaceHubTab.SCHEDULE
-                        )
-
-                        Destination.FOCUS -> GoalsHabitsFocusScreen(
-                            viewModel = viewModel,
-                            initialTab = GrowthHubTab.FOCUS
-                        )
-
-                        Destination.GOALS -> GoalsHabitsFocusScreen(
-                            viewModel = viewModel,
-                            initialTab = GrowthHubTab.GOALS
-                        )
-
-                        Destination.HABITS -> GoalsHabitsFocusScreen(
-                            viewModel = viewModel,
-                            initialTab = GrowthHubTab.HABITS
-                        )
+                        Destination.FOCUS, Destination.GOALS, Destination.HABITS ->
+                            GoalsHabitsFocusScreen(
+                                viewModel = viewModel,
+                                initialTab = when (currentDestination) {
+                                    Destination.GOALS -> GrowthHubTab.GOALS
+                                    Destination.HABITS -> GrowthHubTab.HABITS
+                                    else -> GrowthHubTab.FOCUS
+                                }
+                            )
 
                         Destination.NOTES -> NotesScreen(
                             state = notesState,
@@ -141,12 +206,8 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onTogglePin = viewModel::toggleNotePinned,
                             onToggleChecklistLine = viewModel::toggleNoteChecklistLine,
                             onSaveNote = viewModel::saveNote,
-                            onDeleteNote = viewModel::deleteNote
-                        )
-
-                        Destination.RESOURCES -> ProjectsScheduleResourcesScreen(
-                            viewModel = viewModel,
-                            initialTab = WorkspaceHubTab.RESOURCES
+                            onDeleteNote = viewModel::deleteNote,
+                            onRestoreNote = viewModel::restoreNote
                         )
 
                         Destination.WALLET -> WalletScreen(
@@ -171,8 +232,11 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onSnooze = viewModel::snoozeReminder,
                             onReschedule = viewModel::rescheduleReminder,
                             onSaveReminder = viewModel::saveReminder,
-                            onDelete = viewModel::deleteReminder
+                            onDelete = viewModel::deleteReminder,
+                            onRestore = viewModel::restoreReminder
                         )
+
+                        Destination.REPORTS -> ReportsScreen(viewModel = viewModel)
 
                         Destination.SETTINGS -> SettingsScreen(
                             settings = settings,
@@ -186,11 +250,37 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onExportBackup = viewModel::exportEncryptedBackup,
                             onImportBackup = viewModel::importEncryptedBackup,
                             onPushGithub = viewModel::pushBackupToGitHub,
-                            onPullGithub = viewModel::pullBackupFromGitHub
+                            onPullGithub = viewModel::pullBackupFromGitHub,
+                            onSetDynamicColor = viewModel::setUseDynamicColor,
+                            onSetAppLock = viewModel::setAppLockEnabled,
+                            onSetDailyDigest = viewModel::setDailyDigest,
+                            onOpenReports = { viewModel.navigateTo(Destination.REPORTS) }
                         )
                     }
                 }
             }
+        }
+        if (searchOpen) {
+            GlobalSearchOverlay(
+                viewModel = viewModel,
+                isAr = isAr,
+                onClose = { searchOpen = false },
+                onOpen = { dest ->
+                    searchOpen = false
+                    viewModel.navigateTo(dest)
+                }
+            )
+        }
+        if (quickAddOpen) {
+            QuickAddSheet(
+                viewModel = viewModel,
+                isAr = isAr,
+                currencyCode = settings.currencyCode,
+                onDismiss = { quickAddOpen = false }
+            )
+        }
+        }
+        }
         }
     }
 }

@@ -188,6 +188,9 @@ interface HabitDao {
     @Query("SELECT * FROM habit_logs WHERE epochDay = :epochDay")
     fun observeLogsForDay(epochDay: Long): Flow<List<HabitLogEntity>>
 
+    @Query("SELECT * FROM habit_logs WHERE epochDay >= :fromEpochDay")
+    fun observeLogsFrom(fromEpochDay: Long): Flow<List<HabitLogEntity>>
+
     @Query("SELECT * FROM habits WHERE isDeleted = 0")
     suspend fun getAllHabitsOnce(): List<HabitEntity>
 

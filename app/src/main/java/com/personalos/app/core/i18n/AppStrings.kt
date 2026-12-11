@@ -16,7 +16,8 @@ data class NavLabels(
     val resources: String,
     val wallet: String,
     val reminders: String,
-    val settings: String
+    val settings: String,
+    val reports: String
 )
 
 object AppStrings {
@@ -32,7 +33,8 @@ object AppStrings {
         resources = "Library",
         wallet = "Wallet",
         reminders = "Alerts",
-        settings = "Settings"
+        settings = "Settings",
+        reports = "Reports"
     )
 
     // Single-word concise Arabic labels sized for 6-per-row compact tabs
@@ -48,7 +50,8 @@ object AppStrings {
         resources = "المصادر",
         wallet = "المحفظة",
         reminders = "التنبيهات",
-        settings = "الإعدادات"
+        settings = "الإعدادات",
+        reports = "التقارير"
     )
 
     fun nav(language: AppLanguage): NavLabels =

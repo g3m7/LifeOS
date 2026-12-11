@@ -1,5 +1,10 @@
 package com.personalos.app.ui.screens
 
+import com.personalos.app.ui.components.SwipeActionBox
+import com.personalos.app.ui.components.LocalShowUndo
+import com.personalos.app.ui.components.rememberFabVisible
+import com.personalos.app.ui.components.AppFab
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,10 +75,13 @@ fun RemindersScreen(
     onSnooze: (ReminderEntity, Long) -> Unit,
     onReschedule: (ReminderEntity, Long) -> Unit,
     onSaveReminder: (ReminderEntity?, String, String, Long, RepeatRule) -> Unit,
-    onDelete: (ReminderEntity) -> Unit
+    onDelete: (ReminderEntity) -> Unit,
+    onRestore: (ReminderEntity) -> Unit = {}
 ) {
     val isAr = language == AppLanguage.ARABIC
-    val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+    val showUndo = LocalShowUndo.current
+    val listState = rememberLazyListState()
+    val fabVisible = rememberFabVisible(listState)
     var editingReminder by remember { mutableStateOf<ReminderEntity?>(null) }
     var showSheet by remember { mutableStateOf(false) }
 
@@ -103,6 +111,7 @@ fun RemindersScreen(
             )
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = rememberScreenListPadding(hasFab = true),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -126,7 +135,15 @@ fun RemindersScreen(
                     }
                 } else {
                     items(state.reminders, key = { it.id }) { reminder ->
-                        ReminderCard(
+                        SwipeActionBox(
+                            onSwipeRight = { onDone(reminder) },
+                            onSwipeLeft = { onDelete(reminder)
+                            showUndo(
+                                if (isAr) "تم حذف التنبيه" else "Reminder deleted",
+                                if (isAr) "تراجع" else "Undo"
+                            ) { onRestore(reminder) } }
+                        ) {
+                            ReminderCard(
                             reminder = reminder,
                             isAr = isAr,
                             onDone = { onDone(reminder) },
@@ -138,25 +155,22 @@ fun RemindersScreen(
                             },
                             onDelete = { onDelete(reminder) }
                         )
+                        }
                     }
                 }
             }
         }
 
-        FloatingActionButton(
+        AppFab(
             onClick = {
                 editingReminder = null
                 showSheet = true
             },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = fabBottomPadding)
-        ) {
-            Icon(Icons.Rounded.AddAlert, contentDescription = if (isAr) "تنبيه جديد" else "Add Reminder")
-        }
+            icon = Icons.Rounded.AddAlert,
+            contentDescription = if (isAr) "تنبيه جديد" else "Add Reminder",
+            visible = fabVisible,
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
     }
 
     if (showSheet) {
@@ -250,7 +264,7 @@ private fun ReminderCard(
                     }
                 ) {
                     Text(
-                        text = "${BidiUtils.formatShortDate(reminder.triggerAtEpochMillis)} ${BidiUtils.formatTime24h(reminder.triggerAtEpochMillis)}",
+                        text = "${BidiUtils.formatFriendlyDateTime(reminder.triggerAtEpochMillis, isAr)}",
                         style = TabularTextStyles.compactNumeric,
                         color = when {
                             reminder.isCompleted -> semantic.onSuccessContainer

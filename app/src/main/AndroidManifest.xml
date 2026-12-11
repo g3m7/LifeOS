@@ -8,9 +8,12 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.PersonalOs">
 
         <activity
             android:name=".ui.MainActivity"
@@ -33,6 +36,16 @@
                 <action android:name="com.personalos.app.ACTION_REMINDER_MARK_DONE" />
                 <action android:name="com.personalos.app.ACTION_REMINDER_SNOOZE_15M" />
                 <action android:name="com.personalos.app.ACTION_REMINDER_SNOOZE_1H" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".core.scheduler.DailyDigestReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.personalos.app.ACTION_DAILY_DIGEST" />
             </intent-filter>
         </receiver>
 

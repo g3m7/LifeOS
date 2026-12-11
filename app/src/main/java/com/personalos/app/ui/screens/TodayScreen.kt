@@ -35,6 +35,9 @@ import com.personalos.app.ui.theme.AppLanguage
 import com.personalos.app.ui.theme.TabularTextStyles
 import com.personalos.app.ui.theme.semanticColors
 import kotlinx.coroutines.launch
+import com.personalos.app.ui.components.LocalPreferencesStore
+import com.personalos.app.ui.components.LocalUserSettings
+import com.personalos.app.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun TodayScreen(
@@ -47,16 +50,15 @@ fun TodayScreen(
     onLoadSample: () -> Unit
 ) {
     val isAr = language == AppLanguage.ARABIC
-    val isDark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
-    val settings by prefsStore.settingsFlow.collectAsState(initial = UserSettingsState())
+    val isDark = LocalIsDarkTheme.current
+    val prefsStore = LocalPreferencesStore.current
+    val settings = LocalUserSettings.current
     val scope = rememberCoroutineScope()
 
     var showPageThemePicker by remember { mutableStateOf(false) }
 
     val semantic = MaterialTheme.semanticColors
-    val todayDate = BidiUtils.formatShortDate(System.currentTimeMillis())
+    val todayDate = BidiUtils.formatFriendlyDate(System.currentTimeMillis(), isAr)
     val pageTheme = settings.resolveThemeFor("TODAY")
     val pulseColors = pageTheme.resolveColors(isDark)
 
@@ -231,7 +233,7 @@ fun TodayScreen(
                                 task.dueAtEpochMillis?.let { due ->
                                     val isLate = due < System.currentTimeMillis()
                                     Text(
-                                        text = "${BidiUtils.formatShortDate(due)} ${BidiUtils.formatTime24h(due)}",
+                                        text = "${BidiUtils.formatFriendlyDateTime(due, isAr)}",
                                         style = TabularTextStyles.compactNumeric,
                                         color = if (isLate) semantic.error else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -327,7 +329,7 @@ fun TodayScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${BidiUtils.formatShortDate(rem.triggerAtEpochMillis)} ${BidiUtils.formatTime24h(rem.triggerAtEpochMillis)}",
+                                    text = "${BidiUtils.formatFriendlyDateTime(rem.triggerAtEpochMillis, isAr)}",
                                     style = TabularTextStyles.compactNumeric,
                                     color = if (rem.triggerAtEpochMillis < System.currentTimeMillis()) {
                                         semantic.error

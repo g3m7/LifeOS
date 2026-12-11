@@ -1,5 +1,12 @@
 package com.personalos.app.ui.screens
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import com.personalos.app.ui.components.rememberFabVisible
+import com.personalos.app.ui.components.AppFab
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -90,10 +97,11 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import com.personalos.app.ui.components.AppProgressBar
+import com.personalos.app.ui.FocusTimerMode
+import com.personalos.app.ui.navigation.Destination
 
 enum class GrowthHubTab { GOALS, HABITS, FOCUS }
-
-enum class FocusTimerMode { COUNTDOWN, STOPWATCH }
 
 @Composable
 fun GoalsHabitsFocusScreen(
@@ -113,12 +121,13 @@ fun GoalsHabitsFocusScreen(
     val todayState by viewModel.todayUiState.collectAsStateWithLifecycle()
 
     val isAr = settings.language == AppLanguage.ARABIC
-    val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val fabVisible = rememberFabVisible(listState)
     val completedHabitIdsToday = remember(habitLogsToday) {
         habitLogsToday.map { it.habitId }.toSet()
     }
 
-    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val activeTab = initialTab
 
     // Goal milestones/notes keyed by goal.id for inline checklist milestones
     val goalMilestonesMap = remember { mutableStateMapOf<String, String>() }
@@ -130,37 +139,15 @@ fun GoalsHabitsFocusScreen(
     var editingHabit by remember { mutableStateOf<HabitEntity?>(null) }
 
     // Focus timer state (preserved across tab switching within screen)
-    var focusMode by remember { mutableStateOf(FocusTimerMode.COUNTDOWN) }
-    var presetMinutes by remember { mutableIntStateOf(25) }
-    var countdownRemainingSeconds by remember { mutableIntStateOf(25 * 60) }
-    var stopwatchElapsedSeconds by remember { mutableIntStateOf(0) }
-    var timerRunning by remember { mutableStateOf(false) }
-    var focusLabel by remember { mutableStateOf("") }
-    var selectedTaskId by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(timerRunning, focusMode) {
-        while (timerRunning) {
-            delay(1_000L)
-            if (focusMode == FocusTimerMode.COUNTDOWN) {
-                if (countdownRemainingSeconds > 0) {
-                    countdownRemainingSeconds -= 1
-                }
-                if (countdownRemainingSeconds == 0) {
-                    timerRunning = false
-                    val resolvedLabel = focusLabel.ifBlank {
-                        if (isAr) "جلسة تركيز عميقة" else "Deep Focus Session"
-                    }
-                    viewModel.logCompletedFocusSession(
-                        label = resolvedLabel,
-                        minutes = presetMinutes
-                    )
-                    countdownRemainingSeconds = presetMinutes * 60
-                }
-            } else {
-                stopwatchElapsedSeconds += 1
-            }
-        }
-    }
+    // Focus timer state lives in the ViewModel (survives navigation); ticking runs in AppScaffold.
+    val timer = viewModel.focusTimer
+    var focusMode by timer::mode
+    var presetMinutes by timer::presetMinutes
+    var countdownRemainingSeconds by timer::countdownRemainingSeconds
+    var stopwatchElapsedSeconds by timer::stopwatchElapsedSeconds
+    var timerRunning by timer::running
+    var focusLabel by timer::label
+    var selectedTaskId by timer::selectedTaskId
 
     val hasFab = activeTab != GrowthHubTab.FOCUS
 
@@ -201,11 +188,20 @@ fun GoalsHabitsFocusScreen(
                         GrowthHubTab.FOCUS -> if (isAr) "التركيز" else "Focus"
                     }
                 },
-                onSelect = { activeTab = it },
+                onSelect = { tab ->
+                    viewModel.navigateTo(
+                        when (tab) {
+                            GrowthHubTab.GOALS -> Destination.GOALS
+                            GrowthHubTab.HABITS -> Destination.HABITS
+                            GrowthHubTab.FOCUS -> Destination.FOCUS
+                        }
+                    )
+                },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = rememberScreenListPadding(hasFab = hasFab),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -448,7 +444,7 @@ fun GoalsHabitsFocusScreen(
         }
 
         if (hasFab) {
-            FloatingActionButton(
+            AppFab(
                 onClick = {
                     when (activeTab) {
                         GrowthHubTab.GOALS -> {
@@ -462,18 +458,11 @@ fun GoalsHabitsFocusScreen(
                         GrowthHubTab.FOCUS -> Unit
                     }
                 },
-                shape = MaterialTheme.shapes.medium,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = fabBottomPadding)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = if (isAr) "إضافة" else "Add"
-                )
-            }
+                icon = Icons.Rounded.Add,
+                contentDescription = if (isAr) "إضافة" else "Add",
+                visible = fabVisible,
+                modifier = Modifier.align(Alignment.BottomEnd)
+            )
         }
     }
 
@@ -587,8 +576,8 @@ private fun GoalsOverviewCard(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
-        LinearProgressIndicator(
-            progress = { (avgPercent / 100f).coerceIn(0f, 1f) },
+        AppProgressBar(
+                progress = (avgPercent / 100f).coerceIn(0f, 1f),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -638,329 +627,40 @@ private fun GoalProgressCard(
                     modifier = Modifier.weight(1f)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = if (isAr) "تعديل" else "Edit",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = if (isAr) "حذف" else "Delete",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = BidiUtils.isolateLtr(
-                        "${formatCleanNumber(goal.currentValue)} / ${formatCleanNumber(goal.targetValue)} ${goal.metricUnit}"
-                    ),
-                    style = TabularTextStyles.inlineNumeric,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = BidiUtils.isolateLtr("$percent%"),
-                    style = TabularTextStyles.cardMetric,
-                    color = if (isDone) semantic.success else MaterialTheme.colorScheme.primary
-                )
-            }
-
-            LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier.fillMaxWidth(),
-                color = if (isDone) semantic.success else MaterialTheme.colorScheme.primary
-            )
-
-            // Milestone checkpoints + optional custom notes
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(25, 50, 75, 100).forEach { milestone ->
-                    val reached = percent >= milestone
-                    Surface(
-                        shape = PillShape,
-                        color = if (reached) semantic.successContainer else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = BidiUtils.isolateLtr("$milestone%"),
-                            style = TabularTextStyles.compactNumeric,
-                            color = if (reached) semantic.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                goal.targetDateEpochMillis?.let { targetDate ->
-                    Surface(
-                        shape = PillShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = BidiUtils.formatShortDate(targetDate),
-                            style = TabularTextStyles.compactNumeric,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            if (milestonesText.isNotBlank()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                milestonesText.lines().forEachIndexed { idx, raw ->
-                    val trimmed = raw.trimStart()
-                    val isUnchecked = trimmed.startsWith("[ ] ")
-                    val isChecked = trimmed.startsWith("[x] ")
-                    if (isUnchecked || isChecked) {
-                        val label = trimmed.removePrefix("[ ] ").removePrefix("[x] ")
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleMilestoneLine(idx) }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(30.dp)) {
                             Icon(
-                                imageVector = if (isChecked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (isChecked) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDecoration = if (isChecked) TextDecoration.LineThrough else TextDecoration.None
-                                ),
-                                color = if (isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                Icons.Rounded.MoreVert,
+                                contentDescription = if (isAr) "المزيد" else "More",
+                                modifier = Modifier.size(19.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    } else if (raw.isNotBlank()) {
-                        Text(
-                            text = raw,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(if (isAr) "تعديل" else "Edit") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onEdit()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isAr) "أرشفة" else "Archive") },
+                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onArchive()
+                                }
+                            )
+                        }
                     }
                 }
             }
 
-            val stepSmall = if (goal.targetValue >= 500.0) 100.0 else 1.0
-            val stepLarge = if (goal.targetValue >= 500.0) 500.0 else 5.0
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { onIncrement(-stepSmall) },
-                    enabled = goal.currentValue > 0.0,
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(BidiUtils.isolateLtr("-${formatCleanNumber(stepSmall)}"))
-                }
-                FilledTonalButton(
-                    onClick = { onIncrement(stepSmall) },
-                    enabled = !isDone,
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(BidiUtils.isolateLtr("+${formatCleanNumber(stepSmall)}"))
-                }
-                FilledTonalButton(
-                    onClick = { onIncrement(stepLarge) },
-                    enabled = !isDone,
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(BidiUtils.isolateLtr("+${formatCleanNumber(stepLarge)}"))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HabitsOverviewCard(
-    habits: List<HabitEntity>,
-    completedTodayIds: Set<String>,
-    isAr: Boolean
-) {
-    val semantic = MaterialTheme.semanticColors
-    val doneToday = habits.count { it.id in completedTodayIds }
-    val ratio = if (habits.isNotEmpty()) doneToday.toFloat() / habits.size.toFloat() else 0f
-    val topStreak = habits.maxOfOrNull { it.currentStreak } ?: 0
-
-    AccentGradientCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = if (isAr) "إنجاز عادات اليوم" else "Today's Habit Completion",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = BidiUtils.isolateLtr("$doneToday / ${habits.size}"),
-                    style = TabularTextStyles.heroMetric,
-                    color = semantic.success
-                )
-            }
-            Surface(
-                shape = PillShape,
-                color = semantic.warningContainer
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        tint = semantic.onWarningContainer,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (isAr) {
-                            "أعلى سلسلة ${BidiUtils.isolateLtr("${topStreak}d")}"
-                        } else {
-                            "Top ${topStreak}d"
-                        },
-                        style = TabularTextStyles.compactNumeric,
-                        color = semantic.onWarningContainer
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        LinearProgressIndicator(
-            progress = { ratio.coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth(),
-            color = semantic.success
-        )
-    }
-}
-
-@Composable
-private fun HabitTrackerCard(
-    habit: HabitEntity,
-    completedToday: Boolean,
-    isAr: Boolean,
-    onToggleToday: () -> Unit,
-    onEdit: () -> Unit,
-    onArchive: () -> Unit
-) {
-    val semantic = MaterialTheme.semanticColors
-    val weeklyProgress = if (habit.targetPerWeek > 0) {
-        ((habit.currentStreak % habit.targetPerWeek).let {
-            if (habit.currentStreak > 0 && it == 0) habit.targetPerWeek else it
-        }.toFloat() / habit.targetPerWeek.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (completedToday) semantic.success.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onToggleToday)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = if (completedToday) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (completedToday) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = habit.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isAr) {
-                                "الهدف: ${BidiUtils.isolateLtr("${habit.targetPerWeek}/أسبوع")} • الأفضل: ${BidiUtils.isolateLtr("${habit.bestStreak}d")}"
-                            } else {
-                                "Target: ${habit.targetPerWeek}/wk • Best: ${habit.bestStreak}d"
-                            },
-                            style = TabularTextStyles.compactNumeric,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = PillShape,
-                        color = if (completedToday) semantic.successContainer else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = BidiUtils.isolateLtr("${habit.currentStreak}d"),
-                            style = TabularTextStyles.inlineNumeric,
-                            color = if (completedToday) semantic.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = if (isAr) "تعديل" else "Edit",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onArchive, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = if (isAr) "أرشفة" else "Archive",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            LinearProgressIndicator(
-                progress = { weeklyProgress },
+            AppProgressBar(
+                progress = weeklyProgress,
                 modifier = Modifier.fillMaxWidth(),
                 color = if (completedToday) semantic.success else MaterialTheme.colorScheme.primary
             )
@@ -1047,19 +747,49 @@ private fun FocusTimerCard(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Text(
-            text = BidiUtils.formatTimer(displaySeconds),
-            style = TabularTextStyles.heroMetric,
-            color = semantic.info
-        )
-
-        if (mode == FocusTimerMode.COUNTDOWN) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { countdownRatio },
-                modifier = Modifier.fillMaxWidth(),
-                color = semantic.info
-            )
+        val ringTrack = MaterialTheme.colorScheme.surfaceVariant
+        val ringColor = semantic.info
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(modifier = Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stroke = 14.dp.toPx()
+                    val inset = stroke / 2f
+                    val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                    val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                    drawArc(
+                        color = ringTrack,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+                    )
+                    drawArc(
+                        color = ringColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * countdownRatio,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = stroke,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    )
+                }
+                Text(
+                    text = BidiUtils.formatTimer(displaySeconds),
+                    style = TabularTextStyles.heroMetric.copy(fontSize = 48.sp, lineHeight = 56.sp),
+                    color = semantic.info,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -1169,7 +899,7 @@ private fun FocusSessionHistoryCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${BidiUtils.formatShortDate(session.startedAtEpochMillis)} ${BidiUtils.formatTime24h(session.startedAtEpochMillis)}",
+                    text = "${BidiUtils.formatFriendlyDateTime(session.startedAtEpochMillis, isAr)}",
                     style = TabularTextStyles.compactNumeric,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -1,5 +1,8 @@
 package com.personalos.app.ui.screens
 
+import com.personalos.app.ui.components.rememberFabVisible
+import com.personalos.app.ui.components.AppFab
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -97,6 +100,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import com.personalos.app.ui.components.AppProgressBar
+import com.personalos.app.ui.navigation.Destination
 
 enum class WorkspaceHubTab { PROJECTS, SCHEDULE, RESOURCES }
 
@@ -120,9 +125,10 @@ fun ProjectsScheduleResourcesScreen(
 
     val allTasks = remember(tasksState) { tasksState.groups.flatMap { it.items } }
     val isAr = settings.language == AppLanguage.ARABIC
-    val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val fabVisible = rememberFabVisible(listState)
 
-    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val activeTab = initialTab
 
     // Projects filter & editor state
     var projectStatusFilter by remember { mutableStateOf<ProjectStatus?>(null) }
@@ -178,7 +184,15 @@ fun ProjectsScheduleResourcesScreen(
                         WorkspaceHubTab.RESOURCES -> if (isAr) "المصادر (${resources.size})" else "Resources (${resources.size})"
                     }
                 },
-                onSelect = { activeTab = it },
+                onSelect = { tab ->
+                    viewModel.navigateTo(
+                        when (tab) {
+                            WorkspaceHubTab.PROJECTS -> Destination.PROJECTS
+                            WorkspaceHubTab.SCHEDULE -> Destination.SCHEDULE
+                            WorkspaceHubTab.RESOURCES -> Destination.RESOURCES
+                        }
+                    )
+                },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 
@@ -209,6 +223,7 @@ fun ProjectsScheduleResourcesScreen(
                     }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = rememberScreenListPadding(hasFab = true),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -334,6 +349,7 @@ fun ProjectsScheduleResourcesScreen(
                     }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = rememberScreenListPadding(hasFab = true),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -371,9 +387,9 @@ fun ProjectsScheduleResourcesScreen(
                                 item(key = "day_header_$date") {
                                     val firstMillis = dayEvents.first().startAtEpochMillis
                                     val dayLabel = when (date) {
-                                        todayDate -> if (isAr) "اليوم • ${BidiUtils.formatShortDate(firstMillis)}" else "Today • ${BidiUtils.formatShortDate(firstMillis)}"
-                                        todayDate.plusDays(1) -> if (isAr) "غداً • ${BidiUtils.formatShortDate(firstMillis)}" else "Tomorrow • ${BidiUtils.formatShortDate(firstMillis)}"
-                                        else -> BidiUtils.formatShortDate(firstMillis)
+                                        todayDate -> if (isAr) "اليوم • ${BidiUtils.formatFriendlyDate(firstMillis, isAr)}" else "Today • ${BidiUtils.formatFriendlyDate(firstMillis, isAr)}"
+                                        todayDate.plusDays(1) -> if (isAr) "غداً • ${BidiUtils.formatFriendlyDate(firstMillis, isAr)}" else "Tomorrow • ${BidiUtils.formatFriendlyDate(firstMillis, isAr)}"
+                                        else -> BidiUtils.formatFriendlyDate(firstMillis, isAr)
                                     }
                                     Row(
                                         modifier = Modifier
@@ -489,6 +505,7 @@ fun ProjectsScheduleResourcesScreen(
                     }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = rememberScreenListPadding(hasFab = true),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -595,7 +612,7 @@ fun ProjectsScheduleResourcesScreen(
             }
         }
 
-        FloatingActionButton(
+        AppFab(
             onClick = {
                 when (activeTab) {
                     WorkspaceHubTab.PROJECTS -> {
@@ -612,18 +629,11 @@ fun ProjectsScheduleResourcesScreen(
                     }
                 }
             },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = fabBottomPadding)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = if (isAr) "إضافة" else "Add"
-            )
-        }
+            icon = Icons.Rounded.Add,
+            contentDescription = if (isAr) "إضافة" else "Add",
+            visible = fabVisible,
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
     }
 
     if (showProjectSheet) {
@@ -770,8 +780,8 @@ private fun ProjectsOverviewCard(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
-        LinearProgressIndicator(
-            progress = { (avgProgress / 100f).coerceIn(0f, 1f) },
+        AppProgressBar(
+                progress = (avgProgress / 100f).coerceIn(0f, 1f),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -880,7 +890,7 @@ private fun ProjectDetailCard(
                         color = if (isLate) semantic.errorContainer else MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
-                            text = BidiUtils.formatShortDate(due),
+                            text = BidiUtils.formatFriendlyDate(due, isAr),
                             style = TabularTextStyles.compactNumeric,
                             color = if (isLate) semantic.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -917,8 +927,8 @@ private fun ProjectDetailCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LinearProgressIndicator(
-                    progress = { (computedPercent / 100f).coerceIn(0f, 1f) },
+                AppProgressBar(
+                progress = (computedPercent / 100f).coerceIn(0f, 1f),
                     modifier = Modifier.weight(1f),
                     color = if (computedPercent == 100) semantic.success else MaterialTheme.colorScheme.primary
                 )
@@ -1001,7 +1011,7 @@ private fun ScheduleBlockCard(
         .coerceAtLeast(15L)
         .toInt()
     val timeRange = BidiUtils.isolateLtr(
-        "${BidiUtils.formatTime24h(event.startAtEpochMillis)} - ${BidiUtils.formatTime24h(event.endAtEpochMillis)}"
+        "${BidiUtils.formatFriendlyTime(event.startAtEpochMillis, isAr)} - ${BidiUtils.formatFriendlyTime(event.endAtEpochMillis, isAr)}"
     )
 
     Card(
@@ -1173,8 +1183,8 @@ private fun ResourceReferenceCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LinearProgressIndicator(
-                        progress = { (resource.progressPercent / 100f).coerceIn(0f, 1f) },
+                    AppProgressBar(
+                progress = (resource.progressPercent / 100f).coerceIn(0f, 1f),
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(8.dp))

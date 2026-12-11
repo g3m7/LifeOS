@@ -1,5 +1,10 @@
 package com.personalos.app.ui.screens
 
+import com.personalos.app.ui.components.SwipeActionBox
+import com.personalos.app.ui.components.LocalShowUndo
+import com.personalos.app.ui.components.rememberFabVisible
+import com.personalos.app.ui.components.AppFab
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +44,9 @@ import com.personalos.app.ui.theme.TabularTextStyles
 import com.personalos.app.ui.theme.semanticColors
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
+import com.personalos.app.ui.components.LocalPreferencesStore
+import com.personalos.app.ui.components.LocalUserSettings
+import com.personalos.app.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun TasksScreen(
@@ -49,15 +57,17 @@ fun TasksScreen(
     onToggleSubtask: (TaskEntity, Int) -> Unit,
     onQuickReschedule: (TaskEntity, Long?) -> Unit,
     onSaveTask: (TaskEntity?, String, String, TaskPriority, Long?, String) -> Unit,
-    onDeleteTask: (TaskEntity) -> Unit
+    onDeleteTask: (TaskEntity) -> Unit,
+    onRestoreTask: (TaskEntity) -> Unit = {}
 ) {
     val isAr = language == AppLanguage.ARABIC
-    val isDark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
-    val settings by prefsStore.settingsFlow.collectAsState(initial = UserSettingsState())
+    val isDark = LocalIsDarkTheme.current
+    val prefsStore = LocalPreferencesStore.current
+    val showUndo = LocalShowUndo.current
+    val settings = LocalUserSettings.current
     val scope = rememberCoroutineScope()
-    val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val fabVisible = rememberFabVisible(listState)
 
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showSheet by remember { mutableStateOf(false) }
@@ -144,6 +154,7 @@ fun TasksScreen(
             )
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = rememberScreenListPadding(hasFab = true),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -172,7 +183,28 @@ fun TasksScreen(
                         }
                         items(group.items, key = { it.id }) { task ->
                             val resolvedTheme = settings.resolveThemeFor("TASKS", "task_${task.id}")
-                            TaskCard(
+                            SwipeActionBox(
+                                onSwipeRight = { onToggleComplete(task) },
+                                onSwipeLeft = { val recId = "task_${task.id}_${System.currentTimeMillis()}"
+                                scope.launch {
+                                    prefsStore.moveToTrash(
+                                        TrashedItemRecord(
+                                            id = recId, type = "TASK", title = task.title, body = task.notes,
+                                            tagsCsv = task.tagsCsv, extraMeta = task.priority.name,
+                                            deletedAtEpochMillis = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
+                                onDeleteTask(task)
+                                showUndo(
+                                    if (isAr) "تم حذف \"${task.title}\"" else "Deleted \"${task.title}\"",
+                                    if (isAr) "تراجع" else "Undo"
+                                ) {
+                                    onRestoreTask(task)
+                                    scope.launch { prefsStore.removeFromTrash(recId) }
+                                } }
+                            ) {
+                                TaskCard(
                                 task = task,
                                 resolvedPreset = resolvedTheme,
                                 isDark = isDark,
@@ -202,26 +234,23 @@ fun TasksScreen(
                                     onDeleteTask(task)
                                 }
                             )
+                            }
                         }
                     }
                 }
             }
         }
 
-        FloatingActionButton(
+        AppFab(
             onClick = {
                 editingTask = null
                 showSheet = true
             },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = fabBottomPadding)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = if (isAr) "إضافة مهمة" else "Add Task")
-        }
+            icon = Icons.Rounded.Add,
+            contentDescription = if (isAr) "إضافة مهمة" else "Add Task",
+            visible = fabVisible,
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
     }
 
     if (showSheet) {
@@ -384,7 +413,7 @@ private fun TaskCard(
                                 color = if (isOverdue) semantic.errorContainer else MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Text(
-                                    text = "${BidiUtils.formatShortDate(due)} ${BidiUtils.formatTime24h(due)}",
+                                    text = "${BidiUtils.formatFriendlyDateTime(due, isAr)}",
                                     style = TabularTextStyles.compactNumeric,
                                     color = if (isOverdue) semantic.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -17,9 +16,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.personalos.app.core.i18n.BidiUtils
-import com.personalos.app.data.security.SecurePreferencesStore
 import com.personalos.app.data.security.UserSettingsState
 import com.personalos.app.ui.components.FilterChipRow
+import com.personalos.app.ui.components.LocalPreferencesStore
+import com.personalos.app.ui.features.canUseAppLock
+import android.os.Build
+import com.personalos.app.ui.theme.LocalIsDarkTheme
+import androidx.compose.ui.text.style.TextOverflow
 import com.personalos.app.ui.components.ScreenTopHeader
 import com.personalos.app.ui.components.rememberScreenListPadding
 import com.personalos.app.ui.theme.AppLanguage
@@ -29,6 +32,7 @@ import kotlinx.coroutines.launch
 import java.io.InputStream
 import java.io.OutputStream
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: UserSettingsState,
@@ -42,20 +46,26 @@ fun SettingsScreen(
     onExportBackup: (OutputStream, String) -> Unit,
     onImportBackup: (InputStream, String) -> Unit,
     onPushGithub: (String) -> Unit,
-    onPullGithub: (String) -> Unit
+    onPullGithub: (String) -> Unit,
+    onSetDynamicColor: (Boolean) -> Unit,
+    onSetAppLock: (Boolean) -> Unit,
+    onSetDailyDigest: (Boolean, Int, Int) -> Unit,
+    onOpenReports: () -> Unit
 ) {
     val context = LocalContext.current
     val isAr = settings.language == AppLanguage.ARABIC
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     val semantic = MaterialTheme.semanticColors
-    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
-    val liveSettings by prefsStore.settingsFlow.collectAsState(initial = settings)
+    val prefsStore = LocalPreferencesStore.current
+    val liveSettings = settings
+    var showTimePicker by remember { mutableStateOf(false) }
+    var currencyMenu by remember { mutableStateOf(false) }
+    val appLockAvailable = remember(context) { canUseAppLock(context) }
     val scope = rememberCoroutineScope()
 
     var backupPassphrase by remember { mutableStateOf("") }
     var gistIdInput by remember(settings.githubGistId) { mutableStateOf(settings.githubGistId) }
     var githubPatInput by remember { mutableStateOf("") }
-    var currencyInput by remember(settings.currencyCode) { mutableStateOf(settings.currencyCode) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -82,6 +92,27 @@ fun SettingsScreen(
             title = if (isAr) "الإعدادات" else "Settings",
             subtitle = if (isAr) "المظهر واللغة والنسخ المشفر" else "Theme, RTL/LTR & PBKDF2 Encrypted Backup"
         )
+
+        if (showTimePicker) {
+            val pickerState = rememberTimePickerState(
+                initialHour = settings.dailyDigestHour,
+                initialMinute = settings.dailyDigestMinute,
+                is24Hour = false
+            )
+            AlertDialog(
+                onDismissRequest = { showTimePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showTimePicker = false
+                        onSetDailyDigest(true, pickerState.hour, pickerState.minute)
+                    }) { Text(if (isAr) "حفظ" else "Save") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTimePicker = false }) { Text(if (isAr) "إلغاء" else "Cancel") }
+                },
+                text = { TimePicker(state = pickerState) }
+            )
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -139,32 +170,112 @@ fun SettingsScreen(
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = currencyInput,
-                            onValueChange = { currencyInput = it.take(5).uppercase() },
-                            label = { Text(if (isAr) "العملة" else "Currency") },
+                    Text(
+                        text = if (isAr) "العملة" else "Currency",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box {
+                        OutlinedButton(
+                            onClick = { currencyMenu = true },
                             shape = MaterialTheme.shapes.small,
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilledTonalButton(
-                            onClick = { onSetCurrency(currencyInput) },
-                            shape = MaterialTheme.shapes.small
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (isAr) "تطبيق" else "Apply")
+                            val label = CURRENCY_OPTIONS.firstOrNull { it.first == settings.currencyCode }
+                                ?.let { "${it.first} — ${if (isAr) it.third else it.second}" }
+                                ?: settings.currencyCode
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
                         }
+                        DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                            CURRENCY_OPTIONS.forEach { (code, en, ar) ->
+                                DropdownMenuItem(
+                                    text = { Text("$code — ${if (isAr) ar else en}") },
+                                    onClick = {
+                                        currencyMenu = false
+                                        onSetCurrency(code)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        SettingsSwitchRow(
+                            title = if (isAr) "ألوان النظام (Material You)" else "System colors (Material You)",
+                            subtitle = if (isAr) "استخدم ألوان خلفية الهاتف" else "Use your wallpaper colors",
+                            checked = settings.useDynamicColor,
+                            onChange = onSetDynamicColor
+                        )
+                    }
+                }
+            }
+
+            // Security & Reminders
+            item {
+                SettingsCard(title = if (isAr) "الأمان والتنبيهات" else "Security & Digest") {
+                    SettingsSwitchRow(
+                        title = if (isAr) "قفل التطبيق" else "App lock",
+                        subtitle = if (appLockAvailable) {
+                            if (isAr) "بصمة أو قفل الشاشة عند الفتح" else "Fingerprint or screen lock on open"
+                        } else {
+                            if (isAr) "فعّل قفل شاشة أو بصمة في إعدادات الهاتف أولاً" else "Set up a screen lock or fingerprint on your phone first"
+                        },
+                        checked = settings.appLockEnabled,
+                        enabled = appLockAvailable || settings.appLockEnabled,
+                        onChange = onSetAppLock
+                    )
+                    SettingsSwitchRow(
+                        title = if (isAr) "ملخص يومي" else "Daily digest",
+                        subtitle = if (isAr) "إشعار صباحي بمهام ومواعيد اليوم" else "A morning notification with today's plan",
+                        checked = settings.dailyDigestEnabled,
+                        onChange = { on -> onSetDailyDigest(on, settings.dailyDigestHour, settings.dailyDigestMinute) }
+                    )
+                    if (settings.dailyDigestEnabled) {
+                        OutlinedButton(
+                            onClick = { showTimePicker = true },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                (if (isAr) "وقت الملخص: " else "Digest time: ") +
+                                    BidiUtils.isolateLtr(String.format(java.util.Locale.US, "%02d:%02d", settings.dailyDigestHour, settings.dailyDigestMinute))
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Reports shortcut
+            item {
+                SettingsCard(title = if (isAr) "التقارير" else "Reports") {
+                    Text(
+                        text = if (isAr) "ملخص آخر 7 أيام: المهام والتركيز والعادات والمصروفات." else "Last 7 days: tasks, focus, habits and spending.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilledTonalButton(
+                        onClick = onOpenReports,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.BarChart, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isAr) "فتح التقرير الأسبوعي" else "Open weekly report")
                     }
                 }
             }
 
             // Trash Management
             item {
-                SettingsCard(title = if (isAr) "سلة المهملات (Trash)" else "Trash & Deleted Items") {
+                SettingsCard(title = if (isAr) "سلة المهملات" else "Trash & Deleted Items") {
                     val count = liveSettings.trashItems.size
                     Text(
                         text = if (isAr) {
@@ -402,5 +513,40 @@ private fun SettingsCard(
             )
             content()
         }
+    }
+}
+private val CURRENCY_OPTIONS = listOf(
+    Triple("EGP", "Egyptian pound", "جنيه مصري"),
+    Triple("USD", "US dollar", "دولار أمريكي"),
+    Triple("EUR", "Euro", "يورو"),
+    Triple("GBP", "British pound", "جنيه إسترليني"),
+    Triple("SAR", "Saudi riyal", "ريال سعودي"),
+    Triple("AED", "UAE dirham", "درهم إماراتي"),
+    Triple("KWD", "Kuwaiti dinar", "دينار كويتي"),
+    Triple("QAR", "Qatari riyal", "ريال قطري"),
+    Triple("BHD", "Bahraini dinar", "دينار بحريني"),
+    Triple("OMR", "Omani rial", "ريال عماني"),
+    Triple("JOD", "Jordanian dinar", "دينار أردني"),
+    Triple("TRY", "Turkish lira", "ليرة تركية")
+)
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }

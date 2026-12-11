@@ -2,6 +2,7 @@ package com.personalos.app.ui.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Description
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
@@ -48,7 +50,10 @@ enum class Destination(
     RESOURCES(1, Icons.Rounded.LibraryBooks, Icons.Outlined.LibraryBooks, { it.resources }),
     WALLET(1, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, { it.wallet }),
     REMINDERS(1, Icons.Rounded.NotificationsActive, Icons.Outlined.NotificationsActive, { it.reminders }),
-    SETTINGS(1, Icons.Rounded.Settings, Icons.Outlined.Settings, { it.settings });
+    SETTINGS(1, Icons.Rounded.Settings, Icons.Outlined.Settings, { it.settings }),
+
+    // Row 2 = reachable screens that are NOT shown in the two-row bottom bar
+    REPORTS(2, Icons.Rounded.BarChart, Icons.Outlined.BarChart, { it.reports });
 
     companion object {
         val topRow: List<Destination> = entries.filter { it.row == 0 }

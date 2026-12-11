@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.personalos.app.core.scheduler.AndroidReminderScheduler
+import com.personalos.app.core.scheduler.DailyDigestScheduler
 import com.personalos.app.core.scheduler.ReminderScheduler
 import com.personalos.app.data.backup.BackupRepository
 import com.personalos.app.data.local.*
@@ -86,7 +87,8 @@ data class BackupFeedback(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database: AppDatabase = AppDatabase.getInstance(application)
-    private val preferencesStore = SecurePreferencesStore(application)
+    val preferencesStore = SecurePreferencesStore(application)
+    val focusTimer = FocusTimerState()
     private val reminderScheduler: ReminderScheduler = AndroidReminderScheduler(application)
     val backupRepository = BackupRepository(
         database = database,
@@ -289,6 +291,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val habitLogsTodayFlow = database.habitDao().observeLogsForDay(todayEpochDay)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val resourcesFlow = database.resourceDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // Full (unfiltered) lists used by global search and weekly reports
+    val allTasksFlow = database.taskDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val allNotesFlow = database.noteDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val allRemindersFlow = database.reminderDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val habitLogsRecentFlow = database.habitDao().observeLogsFrom(LocalDate.now(ZoneId.systemDefault()).toEpochDay() - 35L)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // Wallet flows
@@ -681,6 +692,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun restoreTask(task: TaskEntity) = restoreFromTrash(TrashItemKind.TASK, task.id)
+
+    fun restoreNote(note: NoteEntity) = restoreFromTrash(TrashItemKind.NOTE, note.id)
+
+    fun restoreReminder(reminder: ReminderEntity) = restoreFromTrash(TrashItemKind.REMINDER, reminder.id)
+
     fun deleteTask(task: TaskEntity) {
         moveToTrash(TrashItemKind.TASK, task.id)
     }
@@ -925,6 +942,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCurrencyCode(code: String) {
         if (code.isBlank()) return
         viewModelScope.launch { preferencesStore.setCurrencyCode(code) }
+    }
+
+    fun setUseDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setUseDynamicColor(enabled) }
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setAppLockEnabled(enabled) }
+    }
+
+    fun setDailyDigest(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            preferencesStore.setDailyDigest(enabled, hour, minute)
+            DailyDigestScheduler.apply(getApplication(), enabled, hour, minute)
+        }
+    }
+
+    fun finishOnboarding(loadSample: Boolean) {
+        viewModelScope.launch {
+            if (loadSample) {
+                loadSampleDataset(replaceExisting = false)
+            }
+            preferencesStore.setOnboardingDone(true)
+        }
+    }
+
+    fun emitFeedback(message: String, isError: Boolean = false) {
+        _feedback.tryEmit(BackupFeedback(message, isError))
     }
 
     fun saveGithubConfig(gistId: String, plainToken: String?) {

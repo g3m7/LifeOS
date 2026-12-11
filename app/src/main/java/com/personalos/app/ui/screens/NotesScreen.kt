@@ -1,5 +1,10 @@
 package com.personalos.app.ui.screens
 
+import com.personalos.app.ui.components.SwipeActionBox
+import com.personalos.app.ui.components.LocalShowUndo
+import com.personalos.app.ui.components.rememberFabVisible
+import com.personalos.app.ui.components.AppFab
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +56,9 @@ import com.personalos.app.ui.theme.TabularTextStyles
 import com.personalos.app.ui.theme.semanticColors
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import com.personalos.app.ui.components.LocalPreferencesStore
+import com.personalos.app.ui.components.LocalUserSettings
+import com.personalos.app.ui.theme.LocalIsDarkTheme
 
 @Composable
 fun NotesScreen(
@@ -62,15 +70,17 @@ fun NotesScreen(
     onToggleChecklistLine: (NoteEntity, Int) -> Unit,
     onSaveNote: (NoteEntity?, String, String, String, Boolean) -> Unit,
     onDeleteNote: (NoteEntity) -> Unit,
+    onRestoreNote: (NoteEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isAr = language == AppLanguage.ARABIC
-    val isDark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val prefsStore = remember(context) { SecurePreferencesStore(context.applicationContext) }
-    val settings by prefsStore.settingsFlow.collectAsState(initial = UserSettingsState())
+    val isDark = LocalIsDarkTheme.current
+    val prefsStore = LocalPreferencesStore.current
+    val showUndo = LocalShowUndo.current
+    val settings = LocalUserSettings.current
     val scope = rememberCoroutineScope()
-    val fabBottomPadding = LocalBottomContentPadding.current.calculateBottomPadding()
+    val listState = rememberLazyListState()
+    val fabVisible = rememberFabVisible(listState)
 
     var searchQuery by remember { mutableStateOf("") }
     var editingNote by remember { mutableStateOf<NoteEntity?>(null) }
@@ -223,6 +233,7 @@ fun NotesScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = rememberScreenListPadding(hasFab = true),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -272,7 +283,28 @@ fun NotesScreen(
                         }
                         items(pinnedNotes, key = { it.id }) { note ->
                             val resolvedTheme = settings.resolveThemeFor("NOTES", "note_${note.id}")
-                            NoteAccentCard(
+                            SwipeActionBox(
+                                onSwipeRight = { onTogglePin(note) },
+                                onSwipeLeft = { val recId = "note_${note.id}_${System.currentTimeMillis()}"
+                                scope.launch {
+                                    prefsStore.moveToTrash(
+                                        TrashedItemRecord(
+                                            id = recId, type = "NOTE", title = note.title, body = note.body,
+                                            tagsCsv = note.tagsCsv, extraMeta = note.isPinned.toString(),
+                                            deletedAtEpochMillis = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
+                                onDeleteNote(note)
+                                showUndo(
+                                    if (isAr) "تم حذف الملاحظة" else "Note deleted",
+                                    if (isAr) "تراجع" else "Undo"
+                                ) {
+                                    onRestoreNote(note)
+                                    scope.launch { prefsStore.removeFromTrash(recId) }
+                                } }
+                            ) {
+                                NoteAccentCard(
                                 note = note,
                                 resolvedPreset = resolvedTheme,
                                 isDark = isDark,
@@ -301,6 +333,7 @@ fun NotesScreen(
                                     onDeleteNote(note)
                                 }
                             )
+                            }
                         }
                     }
 
@@ -315,7 +348,28 @@ fun NotesScreen(
                         }
                         items(otherNotes, key = { it.id }) { note ->
                             val resolvedTheme = settings.resolveThemeFor("NOTES", "note_${note.id}")
-                            NoteAccentCard(
+                            SwipeActionBox(
+                                onSwipeRight = { onTogglePin(note) },
+                                onSwipeLeft = { val recId = "note_${note.id}_${System.currentTimeMillis()}"
+                                scope.launch {
+                                    prefsStore.moveToTrash(
+                                        TrashedItemRecord(
+                                            id = recId, type = "NOTE", title = note.title, body = note.body,
+                                            tagsCsv = note.tagsCsv, extraMeta = note.isPinned.toString(),
+                                            deletedAtEpochMillis = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
+                                onDeleteNote(note)
+                                showUndo(
+                                    if (isAr) "تم حذف الملاحظة" else "Note deleted",
+                                    if (isAr) "تراجع" else "Undo"
+                                ) {
+                                    onRestoreNote(note)
+                                    scope.launch { prefsStore.removeFromTrash(recId) }
+                                } }
+                            ) {
+                                NoteAccentCard(
                                 note = note,
                                 resolvedPreset = resolvedTheme,
                                 isDark = isDark,
@@ -344,29 +398,23 @@ fun NotesScreen(
                                     onDeleteNote(note)
                                 }
                             )
+                            }
                         }
                     }
                 }
             }
         }
 
-        FloatingActionButton(
+        AppFab(
             onClick = {
                 editingNote = null
                 showSheet = true
             },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = fabBottomPadding)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = if (isAr) "ملاحظة جديدة" else "Add Note"
-            )
-        }
+            icon = Icons.Rounded.Add,
+            contentDescription = if (isAr) "ملاحظة جديدة" else "Add Note",
+            visible = fabVisible,
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
     }
 
     if (showSheet) {
@@ -418,8 +466,87 @@ fun NotesScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ThemePresetStrip(
+    title: String,
+    selected: CardThemePreset,
+    isAr: Boolean,
+    isDark: Boolean,
+    onSelect: (CardThemePreset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var open by remember { mutableStateOf(false) }
+    val colors = selected.resolveColors(isDark)
+    val swatch = if (colors != null) {
+        Brush.linearGradient(listOf(colors.first, colors.second))
+    } else {
+        Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant))
+    }
+    Surface(
+        onClick = { open = true },
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(swatch)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isAr) selected.labelAr else selected.labelEn,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (open) {
+        ModalBottomSheet(onDismissRequest = { open = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ThemePresetGrid(
+                    title = title,
+                    selected = selected,
+                    isAr = isAr,
+                    isDark = isDark,
+                    onSelect = {
+                        onSelect(it)
+                        open = false
+                    }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ThemePresetGrid(
     title: String,
     selected: CardThemePreset,
     isAr: Boolean,
@@ -440,8 +567,11 @@ internal fun ThemePresetStrip(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(CardThemePreset.entries) { preset ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CardThemePreset.entries.forEach { preset ->
                     val isSelected = preset == selected
                     val colors = preset.resolveColors(isDark)
                     val swatchBrush = if (colors != null) {
@@ -498,7 +628,7 @@ internal fun ItemThemeDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            ThemePresetStrip(
+            ThemePresetGrid(
                 title = if (isAr) "اختر ثيم البطاقة" else "Choose Card Theme",
                 selected = selected,
                 isAr = isAr,
@@ -559,7 +689,7 @@ internal fun TrashModalSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = BidiUtils.formatShortDate(item.deletedAtEpochMillis),
+                                        text = BidiUtils.formatFriendlyDate(item.deletedAtEpochMillis, isAr),
                                         style = TabularTextStyles.compactNumeric,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -707,7 +837,7 @@ private fun NoteAccentCard(
                     text = note.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -736,14 +866,6 @@ private fun NoteAccentCard(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPickTheme, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Palette,
-                        contentDescription = if (isAr) "لون البطاقة" else "Card Theme",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
                 IconButton(onClick = onTogglePin, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
@@ -756,13 +878,34 @@ private fun NoteAccentCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = if (isAr) "نقل للسلة" else "Move to Trash",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = if (isAr) "المزيد" else "More",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (isAr) "لون البطاقة" else "Card theme") },
+                            leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                onPickTheme()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isAr) "نقل للسلة" else "Move to trash") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -857,7 +1000,7 @@ private fun NoteAccentCard(
             Spacer(modifier = Modifier.width(8.dp))
 
             Text(
-                text = BidiUtils.formatShortDate(note.updatedAtEpochMillis),
+                text = BidiUtils.formatFriendlyDate(note.updatedAtEpochMillis, isAr),
                 style = TabularTextStyles.compactNumeric,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
