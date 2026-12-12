@@ -259,3 +259,33 @@ internal fun ItemThemeDialog(
         }
     )
 }
+
+/** Per-page card theme picker, opened from the header ⋮ menu of every section. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SectionThemeSheet(section: String, isAr: Boolean, onDismiss: () -> Unit) {
+    val settings = com.personalos.app.ui.components.LocalUserSettings.current
+    val prefsStore = com.personalos.app.ui.components.LocalPreferencesStore.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val isDark = com.personalos.app.ui.theme.LocalIsDarkTheme.current
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            ThemePresetGrid(
+                title = if (isAr) "ثيم هذه الصفحة" else "Page theme",
+                selected = settings.pageThemes[section] ?: CardThemePreset.DEFAULT,
+                isAr = isAr,
+                isDark = isDark,
+                onSelect = { preset ->
+                    scope.launch { prefsStore.setPageTheme(section, preset) }
+                    onDismiss()
+                }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}

@@ -76,7 +76,6 @@ fun TasksScreen(
 
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showSheet by remember { mutableStateOf(false) }
-    var showPageThemePicker by remember { mutableStateOf(false) }
     var itemThemeTarget by remember { mutableStateOf<TaskEntity?>(null) }
     val viewMode = rememberViewMode("TASKS")
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,50 +86,19 @@ fun TasksScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    ScreenTopHeader(
-                        viewSection = "TASKS",
-                        showTrashMenu = true,
-                        isAr = isAr,
-                        trashKinds = setOf(com.personalos.app.ui.TrashItemKind.TASK),
-                        title = if (isAr) "المهام" else "Tasks",
-                        subtitle = if (isAr) {
-                            "مجمّعة حسب الأولوية والموعد (${BidiUtils.isolateLtr(state.totalCount.toString())})"
-                        } else {
-                            "Grouped with subtasks & quick reschedule (${state.totalCount})"
-                        }
-                    )
+            ScreenTopHeader(
+                viewSection = "TASKS",
+                themeSection = "TASKS",
+                showTrashMenu = true,
+                isAr = isAr,
+                trashKinds = setOf(com.personalos.app.ui.TrashItemKind.TASK),
+                title = if (isAr) "المهام" else "Tasks",
+                subtitle = if (isAr) {
+                    "مجمّعة حسب الأولوية والموعد (${BidiUtils.isolateLtr(state.totalCount.toString())})"
+                } else {
+                    "Grouped with subtasks & quick reschedule (${state.totalCount})"
                 }
-                Row(
-                    modifier = Modifier.padding(end = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(onClick = { showPageThemePicker = !showPageThemePicker }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = if (isAr) "ثيم الصفحة" else "Page Theme",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            if (showPageThemePicker) {
-                ThemePresetStrip(
-                    title = if (isAr) "ثيم صفحة المهام (12 ثيم)" else "Tasks Page Theme (12 Presets)",
-                    selected = settings.pageThemes["TASKS"] ?: CardThemePreset.DEFAULT,
-                    isAr = isAr,
-                    isDark = isDark,
-                    onSelect = { preset ->
-                        scope.launch { prefsStore.setPageTheme("TASKS", preset) }
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
+            )
 
             com.personalos.app.ui.navigation.TasksHubTabs(com.personalos.app.ui.navigation.Destination.TASKS, isAr)
 
@@ -319,11 +287,7 @@ private fun TaskCard(
 ) {
     val semantic = MaterialTheme.semanticColors
     var showRescheduleMenu by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
     val sendNotify = com.personalos.app.ui.components.LocalSendToNotifications.current
-    if (confirmDelete) {
-        com.personalos.app.ui.components.ConfirmDeleteDialog(isAr = isAr, onConfirm = onDelete, onDismiss = { confirmDelete = false })
-    }
 
     val customColors = resolvedPreset.resolveColors(isDark)
     val cardBorder = customColors?.third ?: MaterialTheme.colorScheme.outlineVariant
@@ -478,7 +442,7 @@ private fun TaskCard(
                             text = { Text(if (isAr) "نقل للسلة" else "Move to Trash", color = semantic.error) },
                             onClick = {
                                 showRescheduleMenu = false
-                                confirmDelete = true
+                                onDelete()
                             }
                         )
                     }

@@ -55,48 +55,18 @@ fun TodayScreen(
     val settings = LocalUserSettings.current
     val scope = rememberCoroutineScope()
 
-    var showPageThemePicker by remember { mutableStateOf(false) }
-
     val semantic = MaterialTheme.semanticColors
     val todayDate = BidiUtils.formatFriendlyDate(System.currentTimeMillis(), isAr)
     val pageTheme = settings.resolveThemeFor("TODAY")
     val pulseColors = pageTheme.resolveColors(isDark)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                ScreenTopHeader(
-                    title = if (isAr) "اليوم" else "Today",
-                    subtitle = if (isAr) "ملخص يومك • $todayDate" else "Daily Command Hub • $todayDate"
-                )
-            }
-            IconButton(
-                onClick = { showPageThemePicker = !showPageThemePicker },
-                modifier = Modifier.padding(end = 12.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Palette,
-                    contentDescription = if (isAr) "ثيم الصفحة" else "Page Theme",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        if (showPageThemePicker) {
-            ThemePresetStrip(
-                title = if (isAr) "ثيم صفحة اليوم (12 ثيم)" else "Today Page Theme (12 Presets)",
-                selected = settings.pageThemes["TODAY"] ?: CardThemePreset.DEFAULT,
-                isAr = isAr,
-                isDark = isDark,
-                onSelect = { preset ->
-                    scope.launch { prefsStore.setPageTheme("TODAY", preset) }
-                },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-        }
+        ScreenTopHeader(
+            title = if (isAr) "اليوم" else "Today",
+            subtitle = if (isAr) "ملخص يومك • $todayDate" else "Daily Command Hub • $todayDate",
+            isAr = isAr,
+            themeSection = "TODAY"
+        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

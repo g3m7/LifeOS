@@ -128,10 +128,6 @@ internal fun NoteAccentCard(
 ) {
     val semantic = MaterialTheme.semanticColors
     val surface = MaterialTheme.colorScheme.surface
-    var confirmDelete by remember { mutableStateOf(false) }
-    if (confirmDelete) {
-        com.personalos.app.ui.components.ConfirmDeleteDialog(isAr = isAr, onConfirm = onDelete, onDismiss = { confirmDelete = false })
-    }
     val (startColor, endColor, borderColor) = rememberNoteColors(note, resolvedPreset, isDark)
 
     val lines = remember(note.body) { note.body.lines() }
@@ -265,7 +261,7 @@ internal fun NoteAccentCard(
                             DropdownMenuItem(
                                 text = { Text(if (isAr) "نقل للسلة" else "Move to trash") },
                                 leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
-                                onClick = { menuOpen = false; confirmDelete = true }
+                                onClick = { menuOpen = false; onDelete() }
                             )
                         }
                     }

@@ -109,7 +109,6 @@ fun NotesScreen(
     var searchQuery by remember { mutableStateOf("") }
     var editingNote by remember { mutableStateOf<NoteEntity?>(null) }
     var showSheet by remember { mutableStateOf(false) }
-    var showPageThemePicker by remember { mutableStateOf(false) }
     var itemThemeTarget by remember { mutableStateOf<NoteEntity?>(null) }
     var folderFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val viewMode = rememberViewMode("NOTES")
@@ -257,42 +256,18 @@ fun NotesScreen(
                     }
                 }
             } else {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        ScreenTopHeader(
-                            viewSection = "NOTES",
-                            showTrashMenu = true,
-                            isAr = isAr,
-                            trashKinds = setOf(com.personalos.app.ui.TrashItemKind.NOTE),
-                            title = if (isAr) "الملاحظات" else "Notes",
-                            subtitle = if (isAr) {
-                                "${BidiUtils.isolateLtr("${state.totalNotesCount}")} ملاحظة • ${BidiUtils.isolateLtr("${folders.size}")} مجلد"
-                            } else {
-                                "${state.totalNotesCount} notes • ${folders.size} folders"
-                            }
-                        )
-                    }
-                    Row(modifier = Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-
-                        IconButton(onClick = { showPageThemePicker = !showPageThemePicker }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = if (isAr) "ثيم الصفحة" else "Page Theme",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (showPageThemePicker) {
-                ThemePresetStrip(
-                    title = if (isAr) "ثيم صفحة الملاحظات (12 ثيم)" else "Notes Page Theme (12 Presets)",
-                    selected = settings.pageThemes["NOTES"] ?: CardThemePreset.DEFAULT,
+                ScreenTopHeader(
+                    viewSection = "NOTES",
+                    themeSection = "NOTES",
+                    showTrashMenu = true,
                     isAr = isAr,
-                    isDark = isDark,
-                    onSelect = { preset -> scope.launch { prefsStore.setPageTheme("NOTES", preset) } },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    trashKinds = setOf(com.personalos.app.ui.TrashItemKind.NOTE),
+                    title = if (isAr) "الملاحظات" else "Notes",
+                    subtitle = if (isAr) {
+                        "${BidiUtils.isolateLtr("${state.totalNotesCount}")} ملاحظة • ${BidiUtils.isolateLtr("${folders.size}")} مجلد"
+                    } else {
+                        "${state.totalNotesCount} notes • ${folders.size} folders"
+                    }
                 )
             }
 

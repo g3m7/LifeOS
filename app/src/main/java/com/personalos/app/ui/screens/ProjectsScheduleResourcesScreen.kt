@@ -161,6 +161,7 @@ fun ProjectsScheduleResourcesScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
                 viewSection = activeTab.name,
+                themeSection = activeTab.name,
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = when (activeTab) {

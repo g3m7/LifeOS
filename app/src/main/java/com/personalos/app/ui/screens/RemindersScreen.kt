@@ -95,6 +95,7 @@ fun RemindersScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
                 viewSection = "REMINDERS",
+                themeSection = "REMINDERS",
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = setOf(com.personalos.app.ui.TrashItemKind.REMINDER),

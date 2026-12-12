@@ -211,6 +211,17 @@ fun AppScaffold(viewModel: MainViewModel) {
                         .fillMaxSize()
                         .padding(top = innerPadding.calculateTopPadding())
                 ) {
+                    val pagePreset = settings.pageThemes[currentDestination.name]
+                    val pageColors = pagePreset?.resolveColors(com.personalos.app.ui.theme.LocalIsDarkTheme.current)
+                    val baseScheme = MaterialTheme.colorScheme
+                    MaterialTheme(
+                        colorScheme = if (pageColors != null) baseScheme.copy(
+                            surface = pageColors.first,
+                            outlineVariant = pageColors.third
+                        ) else baseScheme,
+                        typography = MaterialTheme.typography,
+                        shapes = MaterialTheme.shapes
+                    ) {
                     when (currentDestination) {
                         Destination.TODAY -> TodayScreen(
                             state = todayState,
@@ -310,6 +321,7 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onRemoveVault = viewModel::removeVaultCredential,
                             onVerifyVault = viewModel::unlockVault
                         )
+                    }
                     }
                 }
             }

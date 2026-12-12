@@ -83,7 +83,6 @@ fun CardOverflowMenu(
     extraItems: @Composable (close: () -> Unit) -> Unit = {}
 ) {
     var open by remember { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf(false) }
     val sendNotify = LocalSendToNotifications.current
     Box(modifier = modifier) {
         IconButton(onClick = { open = true }, modifier = Modifier.size(30.dp)) {
@@ -115,12 +114,9 @@ fun CardOverflowMenu(
                 leadingIcon = {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                 },
-                onClick = { open = false; confirm = true }
+                onClick = { open = false; onDelete() }
             )
         }
-    }
-    if (confirm) {
-        ConfirmDeleteDialog(isAr = isAr, onConfirm = onDelete, onDismiss = { confirm = false })
     }
 }
 

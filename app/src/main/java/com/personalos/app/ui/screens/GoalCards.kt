@@ -422,7 +422,6 @@ internal fun HabitTrackerCard(
     onArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var confirmDelete by remember { mutableStateOf(false) }
     val semantic = MaterialTheme.semanticColors
     val weeklyProgress = if (habit.targetPerWeek > 0) {
         ((habit.currentStreak % habit.targetPerWeek).let {
@@ -532,7 +531,7 @@ internal fun HabitTrackerCard(
                                 leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = {
                                     menuOpen = false
-                                    confirmDelete = true
+                                    onDelete()
                                 }
                             )
                         }
@@ -546,8 +545,5 @@ internal fun HabitTrackerCard(
                 color = if (completedToday) semantic.success else MaterialTheme.colorScheme.primary
             )
         }
-    }
-    if (confirmDelete) {
-        ConfirmDeleteDialog(isAr = isAr, onConfirm = onDelete, onDismiss = { confirmDelete = false })
     }
 }

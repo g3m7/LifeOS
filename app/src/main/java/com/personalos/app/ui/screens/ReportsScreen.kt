@@ -129,7 +129,9 @@ fun ReportsScreen(viewModel: MainViewModel) {
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenTopHeader(
             title = if (isAr) "التقارير الأسبوعية" else "Weekly Reports",
-            subtitle = rangeLabel
+            subtitle = rangeLabel,
+            isAr = isAr,
+            themeSection = "REPORTS"
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

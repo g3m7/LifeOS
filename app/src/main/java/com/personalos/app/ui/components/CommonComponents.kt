@@ -36,6 +36,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.ViewStream
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Delete
@@ -104,8 +110,19 @@ fun ScreenTopHeader(
     trashKinds: Set<com.personalos.app.ui.TrashItemKind>? = null,
     showTrashMenu: Boolean = false,
     isAr: Boolean = false,
-    viewSection: String? = null
+    viewSection: String? = null,
+    themeSection: String? = null
 ) {
+    var trashOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var menuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var themeOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val onSearch = LocalOnOpenSearch.current
+    val onSettings = LocalOnOpenSettings.current
+    val trash = LocalTrash.current
+    val viewMode = if (viewSection != null) rememberViewMode(viewSection) else ViewMode.LIST
+    val setViewMode = LocalSetViewMode.current
+    val hasMenu = themeSection != null || viewSection != null || onSettings != null
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -129,36 +146,95 @@ fun ScreenTopHeader(
                 )
             }
         }
-        val onSearch = LocalOnOpenSearch.current
+        // Only two actions stay visible: search and trash. Everything else lives in the ⋮ menu.
         if (onSearch != null) {
             IconButton(onClick = onSearch) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
+                    contentDescription = if (isAr) "بحث" else "Search",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        if (viewSection != null) {
-            ViewModeToggle(section = viewSection, isAr = isAr)
-        }
-        val onSettings = LocalOnOpenSettings.current
-        if (onSettings != null) {
-            IconButton(onClick = onSettings) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = if (isAr) "الإعدادات" else "Settings",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        if (showTrashMenu && trash != null) {
+            val count = trash.items.count { trashKinds == null || it.kind in trashKinds }
+            IconButton(onClick = { trashOpen = true }) {
+                androidx.compose.material3.BadgedBox(
+                    badge = { if (count > 0) androidx.compose.material3.Badge { Text("$count") } }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteSweep,
+                        contentDescription = if (isAr) "سلة المهملات" else "Trash",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         if (trailing != null) {
-            Spacer(modifier = Modifier.width(4.dp))
             trailing()
         }
-        if (showTrashMenu) {
-            HeaderTrashMenu(isAr = isAr, kinds = trashKinds)
+        if (hasMenu) {
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = if (isAr) "المزيد" else "More",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (themeSection != null) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (isAr) "ثيم هذه الصفحة" else "Page theme") },
+                            leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                            onClick = { menuOpen = false; themeOpen = true }
+                        )
+                    }
+                    if (viewSection != null) {
+                        ViewMode.entries.forEach { mode ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when (mode) {
+                                            ViewMode.LIST -> if (isAr) "عرض: قائمة" else "View: List"
+                                            ViewMode.GRID -> if (isAr) "عرض: شبكة" else "View: Grid"
+                                            ViewMode.STACKED -> if (isAr) "عرض: مكدّس" else "View: Stacked"
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        when (mode) {
+                                            ViewMode.LIST -> Icons.Rounded.ViewStream
+                                            ViewMode.GRID -> Icons.Rounded.GridView
+                                            ViewMode.STACKED -> Icons.Rounded.ViewAgenda
+                                        },
+                                        contentDescription = null
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (mode == viewMode) Icon(Icons.Rounded.Check, contentDescription = null)
+                                },
+                                onClick = { menuOpen = false; setViewMode(viewSection, mode.name) }
+                            )
+                        }
+                    }
+                    if (onSettings != null) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (isAr) "الإعدادات" else "Settings") },
+                            leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                            onClick = { menuOpen = false; onSettings() }
+                        )
+                    }
+                }
+            }
         }
+    }
+    if (trashOpen) {
+        TrashSheet(isAr = isAr, kinds = trashKinds, onDismiss = { trashOpen = false })
+    }
+    if (themeOpen && themeSection != null) {
+        com.personalos.app.ui.screens.SectionThemeSheet(section = themeSection, isAr = isAr, onDismiss = { themeOpen = false })
     }
 }
 

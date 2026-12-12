@@ -176,6 +176,7 @@ fun WalletScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
                 viewSection = activeTab.name,
+                themeSection = "WALLET",
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = setOf(com.personalos.app.ui.TrashItemKind.WALLET_ACCOUNT, com.personalos.app.ui.TrashItemKind.WALLET_TX, com.personalos.app.ui.TrashItemKind.WALLET_DEBT, com.personalos.app.ui.TrashItemKind.WALLET_BILL),
@@ -425,36 +426,12 @@ fun WalletScreen(
         )
     }
 
-    pendingDelete?.let { target ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(if (isAr) "نقل إلى سلة المهملات؟" else "Move to Trash?") },
-            text = {
-                Text(
-                    if (isAr) {
-                        "سيتم نقل \"${target.title}\" إلى سلة المهملات ويمكنك استعادته خلال 30 يوماً."
-                    } else {
-                        "\"${target.title}\" will be moved to Trash and can be restored within 30 days."
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDelete = null
-                        triggerSoftDeleteWithUndo(target)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text(if (isAr) "نقل للسلة" else "Move to Trash")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text(if (isAr) "إلغاء" else "Cancel")
-                }
-            }
-        )
+    // Moving to trash is immediate; the Undo snackbar is the safety net.
+    androidx.compose.runtime.LaunchedEffect(pendingDelete) {
+        pendingDelete?.let { target ->
+            pendingDelete = null
+            triggerSoftDeleteWithUndo(target)
+        }
     }
 
     if (showAccountSheet) {

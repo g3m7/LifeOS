@@ -164,6 +164,7 @@ fun GoalsHabitsFocusScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
                 viewSection = if (activeTab == GrowthHubTab.FOCUS) null else activeTab.name,
+                themeSection = activeTab.name,
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = when (activeTab) {
