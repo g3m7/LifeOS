@@ -26,67 +26,6 @@ import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-data class TodayUiState(
-    val openTasks: List<TaskEntity> = emptyList(),
-    val overdueCount: Int = 0,
-    val todayEvents: List<ScheduleEventEntity> = emptyList(),
-    val pendingReminders: List<ReminderEntity> = emptyList(),
-    val todayFocusMinutes: Int = 0,
-    val netBalanceMinor: Long = 0L,
-    val currencyCode: String = "EGP",
-    val habits: List<HabitEntity> = emptyList(),
-    val completedHabitIdsToday: Set<String> = emptySet(),
-    val goals: List<GoalEntity> = emptyList()
-)
-
-enum class TaskGroupKind { OVERDUE, TODAY, UPCOMING, NO_DATE, COMPLETED }
-
-data class TaskGroupUi(
-    val kind: TaskGroupKind,
-    val items: List<TaskEntity>
-)
-
-data class TasksUiState(
-    val selectedPriorityFilter: TaskPriority? = null,
-    val groups: List<TaskGroupUi> = emptyList(),
-    val totalCount: Int = 0,
-    val projects: List<ProjectEntity> = emptyList()
-)
-
-enum class NoteFilterKind { ALL, PINNED, CHECKLISTS }
-
-data class NotesUiState(
-    val filter: NoteFilterKind = NoteFilterKind.ALL,
-    val selectedTag: String? = null,
-    val availableTags: List<String> = emptyList(),
-    val notes: List<NoteEntity> = emptyList(),
-    val totalNotesCount: Int = 0
-)
-
-enum class ReminderFilterKind { ACTIVE, OVERDUE, COMPLETED }
-
-data class RemindersUiState(
-    val filter: ReminderFilterKind = ReminderFilterKind.ACTIVE,
-    val reminders: List<ReminderEntity> = emptyList(),
-    val activeCount: Int = 0,
-    val overdueCount: Int = 0
-)
-
-enum class TrashItemKind { TASK, PROJECT, EVENT, GOAL, HABIT, NOTE, RESOURCE, WALLET_ACCOUNT, WALLET_TX, WALLET_DEBT, WALLET_BILL, REMINDER }
-
-data class TrashItemUi(
-    val id: String,
-    val kind: TrashItemKind,
-    val title: String,
-    val subtitle: String,
-    val deletedAtEpochMillis: Long
-)
-
-data class BackupFeedback(
-    val message: String,
-    val isError: Boolean = false
-)
-
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database: AppDatabase = AppDatabase.getInstance(application)
@@ -429,6 +368,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 TrashItemKind.WALLET_BILL -> database.walletDao().restoreBillFromTrash(id)
                 TrashItemKind.REMINDER -> database.reminderDao().restoreFromTrash(id)
             }
+        }
+    }
+
+    /** Permanently deletes ONE item that is already in the trash. */
+    fun deleteForever(kind: TrashItemKind, id: String) {
+        viewModelScope.launch {
+            when (kind) {
+                TrashItemKind.TASK -> database.taskDao().purgeTrashedTasks(id)
+                TrashItemKind.PROJECT -> database.projectDao().purgeTrashedProjects(id)
+                TrashItemKind.EVENT -> database.scheduleDao().purgeTrashedEvents(id)
+                TrashItemKind.GOAL -> database.goalDao().purgeTrashedGoals(id)
+                TrashItemKind.HABIT -> database.habitDao().purgeTrashedHabits(id)
+                TrashItemKind.NOTE -> database.noteDao().purgeTrashedNotes(id)
+                TrashItemKind.RESOURCE -> database.resourceDao().purgeTrashedResources(id)
+                TrashItemKind.WALLET_ACCOUNT -> database.walletDao().purgeTrashedAccounts(id)
+                TrashItemKind.WALLET_TX -> database.walletDao().purgeTrashedTransactions(id)
+                TrashItemKind.WALLET_DEBT -> database.walletDao().purgeTrashedDebts(id)
+                TrashItemKind.WALLET_BILL -> database.walletDao().purgeTrashedBills(id)
+                TrashItemKind.REMINDER -> database.reminderDao().purgeTrashedReminders(id)
+            }
+        }
+    }
+
+    /** Permanently deletes everything currently in the trash (Room + the legacy DataStore records). */
+    fun emptyTrash() {
+        viewModelScope.launch {
+            purgeExpiredTrashItems(retentionDays = 0L)
+            preferencesStore.clearTrash()
         }
     }
 
@@ -1098,6 +1065,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUseDynamicColor(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setUseDynamicColor(enabled) }
+    }
+
+    fun setHubHidden(hub: String, hidden: Boolean) {
+        viewModelScope.launch { preferencesStore.setHubHidden(hub, hidden) }
+    }
+
+    fun setGridSection(section: String, grid: Boolean) {
+        viewModelScope.launch { preferencesStore.setGridSection(section, grid) }
     }
 
     fun setAppLockEnabled(enabled: Boolean) {

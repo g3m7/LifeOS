@@ -88,7 +88,7 @@ object PersonalOsWidgetUpdater {
         val isAr = language == AppLanguage.ARABIC
         val currencyCode = settings?.currencyCode ?: "EGP"
         val isDark = when (settings?.themeMode ?: AppThemeMode.SYSTEM) {
-            AppThemeMode.DARK -> true
+            AppThemeMode.DARK, AppThemeMode.AMOLED, AppThemeMode.MIDNIGHT -> true
             AppThemeMode.LIGHT -> false
             AppThemeMode.SYSTEM -> {
                 val nightFlags = appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK

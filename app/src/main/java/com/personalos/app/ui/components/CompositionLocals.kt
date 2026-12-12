@@ -2,6 +2,8 @@ package com.personalos.app.ui.components
 
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.personalos.app.ui.TrashItemKind
+import com.personalos.app.ui.TrashItemUi
 import com.personalos.app.data.security.SecurePreferencesStore
 import com.personalos.app.data.security.UserSettingsState
 
@@ -26,3 +28,23 @@ val LocalOnQuickAdd = staticCompositionLocalOf<(() -> Unit)?> { null }
  * Default is a no-op so previews / tests never crash.
  */
 val LocalShowUndo = staticCompositionLocalOf<(String, String, () -> Unit) -> Unit> { { _, _, _ -> } }
+
+/**
+ * One trash for every section. [moveToTrash] soft-deletes and shows an Undo snackbar;
+ * [restore] brings an item back; [emptyAll] permanently deletes everything in the trash.
+ */
+class TrashActions(
+    val items: List<TrashItemUi>,
+    val moveToTrash: (kind: TrashItemKind, id: String, title: String) -> Unit,
+    val restore: (kind: TrashItemKind, id: String) -> Unit,
+    val deleteForever: (kind: TrashItemKind, id: String) -> Unit,
+    val emptyAll: () -> Unit
+)
+
+val LocalTrash = compositionLocalOf<TrashActions?> { null }
+
+/** Opens Settings (gear in the top bar). Null => no gear (e.g. already on Settings). */
+val LocalOnOpenSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Navigate to any destination (used by in-hub tab chips). */
+val LocalNavigate = staticCompositionLocalOf<(com.personalos.app.ui.navigation.Destination) -> Unit> { {} }

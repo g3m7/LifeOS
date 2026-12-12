@@ -51,6 +51,7 @@ fun SettingsScreen(
     onSetAppLock: (Boolean) -> Unit,
     onSetDailyDigest: (Boolean, Int, Int) -> Unit,
     onOpenReports: () -> Unit,
+    onSetHubHidden: (String, Boolean) -> Unit,
     onSetVault: suspend (String, String) -> Unit,
     onRemoveVault: suspend (String) -> Boolean,
     onVerifyVault: suspend (String) -> Boolean
@@ -165,6 +166,8 @@ fun SettingsScreen(
                                 AppThemeMode.SYSTEM -> if (isAr) "النظام" else "System"
                                 AppThemeMode.LIGHT -> if (isAr) "فاتح" else "Light"
                                 AppThemeMode.DARK -> if (isAr) "داكن" else "Dark"
+                                AppThemeMode.AMOLED -> if (isAr) "أسود" else "AMOLED"
+                                AppThemeMode.MIDNIGHT -> if (isAr) "ليلي" else "Midnight"
                             }
                         },
                         onSelect = onSetTheme
@@ -283,6 +286,32 @@ fun SettingsScreen(
                 }
             }
 
+            // Feature toggles: show / hide whole sections (data is kept).
+            item {
+                SettingsCard(title = if (isAr) "الأقسام الظاهرة" else "Visible sections") {
+                    Text(
+                        text = if (isAr) "اخفي أي قسم من الشريط السفلي من غير ما بياناته تتمسح." else "Hide a section from the bottom bar without deleting its data.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    com.personalos.app.ui.navigation.Hub.entries
+                        .filter { it != com.personalos.app.ui.navigation.Hub.TODAY }
+                        .forEach { hub ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(hub.label(isAr), style = MaterialTheme.typography.bodyLarge)
+                                Switch(
+                                    checked = hub.name !in settings.hiddenHubs,
+                                    onCheckedChange = { onSetHubHidden(hub.name, !it) }
+                                )
+                            }
+                        }
+                }
+            }
+
             // Notes lock (pattern / password). Salt + hash travel inside the encrypted backup.
             item {
                 SettingsCard(title = if (isAr) "قفل الملاحظات" else "Notes lock") {
@@ -342,33 +371,33 @@ fun SettingsScreen(
                 }
             }
 
-            // Trash Management
+            // Trash Management (one trash for every section)
             item {
+                val trashCtl = com.personalos.app.ui.components.LocalTrash.current
+                var showTrash by remember { mutableStateOf(false) }
                 SettingsCard(title = if (isAr) "سلة المهملات" else "Trash & Deleted Items") {
-                    val count = liveSettings.trashItems.size
+                    val count = trashCtl?.items?.size ?: 0
                     Text(
                         text = if (isAr) {
-                            "العناصر المحذوفة مؤقتاً: ${BidiUtils.isolateLtr("$count")} عنصر (يمكن استعادتها من شاشة الملاحظات أو المهام)."
+                            "العناصر المحذوفة مؤقتاً من كل الأقسام: ${BidiUtils.isolateLtr("$count")} عنصر. بتتمسح نهائياً بعد 30 يوم."
                         } else {
-                            "Soft-deleted items: $count (restore anytime from Notes or Tasks trash icon)."
+                            "Deleted items from every section: $count. Removed permanently after 30 days."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (count > 0) {
-                        OutlinedButton(
-                            onClick = { scope.launch { prefsStore.clearTrash() } },
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = semantic.error)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isAr) "إفراغ سلة المهملات نهائياً" else "Empty Trash Permanently",
-                                color = semantic.error
-                            )
-                        }
+                    OutlinedButton(
+                        onClick = { showTrash = true },
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isAr) "فتح سلة المهملات" else "Open Trash")
                     }
+                }
+                if (showTrash) {
+                    com.personalos.app.ui.components.TrashSheet(isAr = isAr, kinds = null, onDismiss = { showTrash = false })
                 }
             }
 

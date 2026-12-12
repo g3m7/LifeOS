@@ -12,6 +12,8 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -101,7 +103,11 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import com.personalos.app.ui.components.AppProgressBar
+import com.personalos.app.ui.components.CategoryField
+import com.personalos.app.ui.components.categoryOf
+import com.personalos.app.ui.components.CardOverflowMenu
 import com.personalos.app.ui.navigation.Destination
+
 
 enum class WorkspaceHubTab { PROJECTS, SCHEDULE, RESOURCES }
 
@@ -125,6 +131,7 @@ fun ProjectsScheduleResourcesScreen(
 
     val allTasks = remember(tasksState) { tasksState.groups.flatMap { it.items } }
     val isAr = settings.language == AppLanguage.ARABIC
+    val trash = com.personalos.app.ui.components.LocalTrash.current
     val listState = rememberLazyListState()
     val fabVisible = rememberFabVisible(listState)
 
@@ -147,9 +154,32 @@ fun ProjectsScheduleResourcesScreen(
     var showResourceSheet by remember { mutableStateOf(false) }
     var editingResource by remember { mutableStateOf<ResourceEntity?>(null) }
 
+    val gridMode = when (activeTab) {
+        WorkspaceHubTab.PROJECTS -> "PROJECTS" in settings.gridSections
+        WorkspaceHubTab.RESOURCES -> "RESOURCES" in settings.gridSections
+        else -> false
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
+                trailing = if (activeTab == WorkspaceHubTab.SCHEDULE) null else ({
+                    val section = if (activeTab == WorkspaceHubTab.PROJECTS) "PROJECTS" else "RESOURCES"
+                    IconButton(onClick = { viewModel.setGridSection(section, !gridMode) }) {
+                        Icon(
+                            imageVector = if (gridMode) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                            contentDescription = if (isAr) "تبديل العرض" else "Toggle view",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }),
+                showTrashMenu = true,
+                isAr = isAr,
+                trashKinds = when (activeTab) {
+                    WorkspaceHubTab.PROJECTS -> setOf(com.personalos.app.ui.TrashItemKind.PROJECT)
+                    WorkspaceHubTab.SCHEDULE -> setOf(com.personalos.app.ui.TrashItemKind.EVENT)
+                    WorkspaceHubTab.RESOURCES -> setOf(com.personalos.app.ui.TrashItemKind.RESOURCE)
+                },
                 title = when (activeTab) {
                     WorkspaceHubTab.PROJECTS -> if (isAr) "المشاريع" else "Projects"
                     WorkspaceHubTab.SCHEDULE -> if (isAr) "الجدول" else "Schedule"
@@ -164,7 +194,7 @@ fun ProjectsScheduleResourcesScreen(
                     WorkspaceHubTab.SCHEDULE -> if (isAr) {
                         "الكتل الزمنية للدراسة والمواعيد"
                     } else {
-                        "Time blocks, tags & daily completion"
+                        "Time blocks & daily completion"
                     }
                     WorkspaceHubTab.RESOURCES -> if (isAr) {
                         "مكتبة المراجع والروابط القابلة للبحث"
@@ -264,7 +294,7 @@ fun ProjectsScheduleResourcesScreen(
                                     isAr = isAr
                                 )
                             }
-                            items(filteredProjects, key = { it.id }) { project ->
+                            val projectCard: @Composable (com.personalos.app.data.local.ProjectEntity) -> Unit = { project ->
                                 val linkedTasks = remember(allTasks, project.id) {
                                     allTasks.filter { it.projectId == project.id }
                                 }
@@ -300,11 +330,19 @@ fun ProjectsScheduleResourcesScreen(
                                         showProjectSheet = true
                                     },
                                     onDelete = {
-                                        coroutineScope.launch {
-                                            database.projectDao().delete(project)
-                                        }
+                                        trash?.moveToTrash?.invoke(com.personalos.app.ui.TrashItemKind.PROJECT, project.id, project.title)
                                     }
                                 )
+                                                        }
+                            if (gridMode) {
+                                items(filteredProjects.chunked(2), key = { it.first().id }) { pair ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        pair.forEach { item -> Box(modifier = Modifier.weight(1f)) { projectCard(item) } }
+                                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(filteredProjects, key = { it.id }) { project -> projectCard(project) }
                             }
                         }
                     }
@@ -362,7 +400,7 @@ fun ProjectsScheduleResourcesScreen(
                                     description = if (isAr) {
                                         "خطّط لجلسات الدراسة والمواعيد مع وقت البداية والنهاية."
                                     } else {
-                                        "Plan study blocks and events with start/end times and tags."
+                                        "Plan study blocks and events with start/end times."
                                     },
                                     actionLabel = if (isAr) "إضافة موعد" else "Add Time Block",
                                     onAction = {
@@ -425,9 +463,7 @@ fun ProjectsScheduleResourcesScreen(
                                             showScheduleSheet = true
                                         },
                                         onDelete = {
-                                            coroutineScope.launch {
-                                                database.scheduleDao().delete(event)
-                                            }
+                                            trash?.moveToTrash?.invoke(com.personalos.app.ui.TrashItemKind.EVENT, event.id, event.title)
                                         }
                                     )
                                 }
@@ -448,7 +484,7 @@ fun ProjectsScheduleResourcesScreen(
                             onValueChange = { resourceQuery = it },
                             placeholder = {
                                 Text(
-                                    text = if (isAr) "ابحث في المصادر أو الروابط أو الوسوم..." else "Search resources, URLs, or #tags...",
+                                    text = if (isAr) "ابحث في المصادر أو الروابط أو التصنيفات..." else "Search resources, URLs, or #tags...",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -553,7 +589,7 @@ fun ProjectsScheduleResourcesScreen(
                                 }
                             }
                         } else {
-                            items(filteredResources, key = { it.id }) { resource ->
+                            val resourceCard: @Composable (com.personalos.app.data.local.ResourceEntity) -> Unit = { resource ->
                                 ResourceReferenceCard(
                                     resource = resource,
                                     isAr = isAr,
@@ -600,11 +636,19 @@ fun ProjectsScheduleResourcesScreen(
                                         showResourceSheet = true
                                     },
                                     onDelete = {
-                                        coroutineScope.launch {
-                                            database.resourceDao().delete(resource)
-                                        }
+                                        trash?.moveToTrash?.invoke(com.personalos.app.ui.TrashItemKind.RESOURCE, resource.id, resource.title)
                                     }
                                 )
+                                                        }
+                            if (gridMode) {
+                                items(filteredResources.chunked(2), key = { it.first().id }) { pair ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        pair.forEach { item -> Box(modifier = Modifier.weight(1f)) { resourceCard(item) } }
+                                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(filteredResources, key = { it.id }) { resource -> resourceCard(resource) }
                             }
                         }
                     }
@@ -704,6 +748,7 @@ fun ProjectsScheduleResourcesScreen(
             existing = editingResource,
             isAr = isAr,
             onDismiss = { showResourceSheet = false },
+            categorySuggestions = resources.map { categoryOf(it.tagsCsv) }.filter { it.isNotEmpty() }.distinct().sorted(),
             onSave = { title, urlOrPath, kind, tagsCsv, progress, isFav ->
                 coroutineScope.launch {
                     val saved = editingResource?.copy(
@@ -726,893 +771,5 @@ fun ProjectsScheduleResourcesScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun ProjectsOverviewCard(
-    projects: List<ProjectEntity>,
-    allTasks: List<TaskEntity>,
-    isAr: Boolean
-) {
-    val semantic = MaterialTheme.semanticColors
-    val activeCount = projects.count { it.status == ProjectStatus.ACTIVE }
-    val avgProgress = remember(projects, allTasks) {
-        if (projects.isEmpty()) 0 else {
-            val total = projects.sumOf { proj ->
-                val linked = allTasks.filter { it.projectId == proj.id }
-                computeProjectProgress(proj.description, linked, proj.progressPercent)
-            }
-            (total.toFloat() / projects.size.toFloat()).roundToInt()
-        }
-    }
-
-    AccentGradientCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = if (isAr) "متوسط تقدم المشاريع" else "Portfolio Progress",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = BidiUtils.isolateLtr("$avgProgress%"),
-                    style = TabularTextStyles.heroMetric,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Surface(shape = PillShape, color = semantic.infoContainer) {
-                Text(
-                    text = if (isAr) {
-                        "نشط: ${BidiUtils.isolateLtr("$activeCount")}"
-                    } else {
-                        "$activeCount Active"
-                    },
-                    style = TabularTextStyles.compactNumeric,
-                    color = semantic.onInfoContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        AppProgressBar(
-                progress = (avgProgress / 100f).coerceIn(0f, 1f),
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProjectDetailCard(
-    project: ProjectEntity,
-    linkedTasks: List<TaskEntity>,
-    isAr: Boolean,
-    onToggleMilestoneLine: (Int) -> Unit,
-    onBumpProgress: (Int) -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val semantic = MaterialTheme.semanticColors
-    val computedPercent = remember(project.description, linkedTasks, project.progressPercent) {
-        computeProjectProgress(project.description, linkedTasks, project.progressPercent)
-    }
-    val milestoneLines = remember(project.description) {
-        project.description.lines().mapIndexedNotNull { idx, raw ->
-            val trimmed = raw.trimStart()
-            when {
-                trimmed.startsWith("[ ] ") -> Triple(idx, false, trimmed.removePrefix("[ ] "))
-                trimmed.startsWith("[x] ") -> Triple(idx, true, trimmed.removePrefix("[x] "))
-                trimmed.startsWith("- [ ] ") -> Triple(idx, false, trimmed.removePrefix("- [ ] "))
-                trimmed.startsWith("- [x] ") -> Triple(idx, true, trimmed.removePrefix("- [x] "))
-                else -> null
-            }
-        }
-    }
-    val plainNotes = remember(project.description) {
-        project.description.lines().filter { raw ->
-            val t = raw.trimStart()
-            !(t.startsWith("[ ] ") || t.startsWith("[x] ") || t.startsWith("- [ ] ") || t.startsWith("- [x] "))
-        }.joinToString("\n").trim()
-    }
-
-    val (statusLabel, badgeBg, badgeFg) = when (project.status) {
-        ProjectStatus.ACTIVE -> Triple(if (isAr) "نشط" else "Active", semantic.successContainer, semantic.onSuccessContainer)
-        ProjectStatus.ON_HOLD -> Triple(if (isAr) "معلّق" else "On Hold", semantic.warningContainer, semantic.onWarningContainer)
-        ProjectStatus.COMPLETED -> Triple(if (isAr) "مكتمل" else "Completed", semantic.infoContainer, semantic.onInfoContainer)
-        ProjectStatus.ARCHIVED -> Triple(if (isAr) "مؤرشف" else "Archived", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    Card(
-        onClick = onEdit,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = project.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.Edit,
-                            contentDescription = if (isAr) "تعديل" else "Edit",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = if (isAr) "حذف" else "Delete",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Surface(shape = PillShape, color = badgeBg) {
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                project.deadlineEpochMillis?.let { due ->
-                    val isLate = project.status != ProjectStatus.COMPLETED && due < System.currentTimeMillis()
-                    Surface(
-                        shape = PillShape,
-                        color = if (isLate) semantic.errorContainer else MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = BidiUtils.formatFriendlyDate(due, isAr),
-                            style = TabularTextStyles.compactNumeric,
-                            color = if (isLate) semantic.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                if (linkedTasks.isNotEmpty()) {
-                    val doneTasks = linkedTasks.count { it.isCompleted }
-                    Surface(shape = PillShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Text(
-                            text = if (isAr) {
-                                "المهام ${BidiUtils.isolateLtr("$doneTasks/${linkedTasks.size}")}"
-                            } else {
-                                "Tasks ${doneTasks}/${linkedTasks.size}"
-                            },
-                            style = TabularTextStyles.compactNumeric,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            if (plainNotes.isNotBlank()) {
-                Text(
-                    text = plainNotes,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppProgressBar(
-                progress = (computedPercent / 100f).coerceIn(0f, 1f),
-                    modifier = Modifier.weight(1f),
-                    color = if (computedPercent == 100) semantic.success else MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = BidiUtils.isolateLtr("$computedPercent%"),
-                    style = TabularTextStyles.inlineNumeric,
-                    color = if (computedPercent == 100) semantic.success else MaterialTheme.colorScheme.primary
-                )
-            }
-
-            if (milestoneLines.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    milestoneLines.forEach { (lineIdx, checked, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggleMilestoneLine(lineIdx) }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                                contentDescription = null,
-                                tint = if (checked) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None
-                                ),
-                                color = if (checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            } else if (linkedTasks.isEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { onBumpProgress(-10) },
-                        enabled = project.progressPercent > 0,
-                        shape = MaterialTheme.shapes.small,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(BidiUtils.isolateLtr("-10%"))
-                    }
-                    FilledTonalButton(
-                        onClick = { onBumpProgress(10) },
-                        enabled = project.progressPercent < 100,
-                        shape = MaterialTheme.shapes.small,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(BidiUtils.isolateLtr("+10%"))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ScheduleBlockCard(
-    event: ScheduleEventEntity,
-    isCompleted: Boolean,
-    isAr: Boolean,
-    onToggleComplete: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val semantic = MaterialTheme.semanticColors
-    val durationMinutes = ((event.endAtEpochMillis - event.startAtEpochMillis) / 60_000L)
-        .coerceAtLeast(15L)
-        .toInt()
-    val timeRange = BidiUtils.isolateLtr(
-        "${BidiUtils.formatFriendlyTime(event.startAtEpochMillis, isAr)} - ${BidiUtils.formatFriendlyTime(event.endAtEpochMillis, isAr)}"
-    )
-
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isCompleted) semantic.success.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onEdit)
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onToggleComplete, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    imageVector = if (isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (isAr) "إنجاز" else "Toggle complete",
-                    tint = if (isCompleted) semantic.success else MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = event.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        textDecoration = if (isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                    ),
-                    color = if (isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Surface(shape = PillShape, color = semantic.infoContainer) {
-                        Text(
-                            text = timeRange,
-                            style = TabularTextStyles.compactNumeric,
-                            color = semantic.onInfoContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Surface(shape = PillShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                        Text(
-                            text = BidiUtils.isolateLtr("${durationMinutes}m"),
-                            style = TabularTextStyles.compactNumeric,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    if (event.categoryTag.isNotBlank()) {
-                        Text(
-                            text = BidiUtils.formatTag(event.categoryTag),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                if (event.location.isNotBlank()) {
-                    Text(
-                        text = event.location,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
-                Icon(
-                    Icons.Rounded.DeleteOutline,
-                    contentDescription = if (isAr) "حذف" else "Delete",
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ResourceReferenceCard(
-    resource: ResourceEntity,
-    isAr: Boolean,
-    onToggleFavorite: () -> Unit,
-    onCopy: () -> Unit,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val semantic = MaterialTheme.semanticColors
-    val kindLabel = when (resource.kind) {
-        ResourceKind.COURSE -> if (isAr) "دورة" else "Course"
-        ResourceKind.BOOK -> if (isAr) "كتاب" else "Book"
-        ResourceKind.ARTICLE -> if (isAr) "مقال" else "Article"
-        ResourceKind.LINK -> if (isAr) "رابط" else "Link"
-        ResourceKind.VIDEO -> if (isAr) "فيديو" else "Video"
-    }
-
-    Card(
-        onClick = onEdit,
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = resource.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            imageVector = if (resource.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = if (isAr) "مفضلة" else "Favorite",
-                            tint = if (resource.isFavorite) semantic.warning else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = if (isAr) "حذف" else "Delete",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            if (resource.urlOrPath.isNotBlank()) {
-                Text(
-                    text = BidiUtils.isolateLtr(resource.urlOrPath),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (resource.progressPercent > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppProgressBar(
-                progress = (resource.progressPercent / 100f).coerceIn(0f, 1f),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = BidiUtils.isolateLtr("${resource.progressPercent}%"),
-                        style = TabularTextStyles.compactNumeric,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Surface(shape = PillShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text(
-                        text = kindLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                resource.tagsCsv
-                    .split(',')
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .forEach { tag ->
-                        Surface(shape = PillShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                            Text(
-                                text = BidiUtils.formatTag(tag),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onCopy,
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isAr) "نسخ" else "Copy")
-                }
-
-                FilledTonalButton(
-                    onClick = onOpen,
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (resource.urlOrPath.trim().startsWith("http", ignoreCase = true)) {
-                            if (isAr) "فتح" else "Open"
-                        } else {
-                            if (isAr) "معاينة" else "Inspect"
-                        }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProjectEditorBottomSheet(
-    existing: ProjectEntity?,
-    isAr: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String, String, ProjectStatus, Int, Long?) -> Unit
-) {
-    var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
-    var description by remember(existing) { mutableStateOf(existing?.description ?: "[ ] ") }
-    var status by remember(existing) { mutableStateOf(existing?.status ?: ProjectStatus.ACTIVE) }
-    var progress by remember(existing) { mutableIntStateOf(existing?.progressPercent ?: 0) }
-    var deadlineDays by remember(existing) {
-        mutableStateOf(if (existing?.deadlineEpochMillis != null) 14 else null)
-    }
-
-    FormModalSheet(
-        title = if (existing == null) {
-            if (isAr) "مشروع جديد" else "New Project"
-        } else {
-            if (isAr) "تعديل المشروع" else "Edit Project"
-        },
-        saveLabel = if (isAr) "حفظ المشروع" else "Save Project",
-        saveEnabled = title.isNotBlank(),
-        onDismiss = onDismiss,
-        onSave = {
-            val resolvedDeadline = when (deadlineDays) {
-                null -> null
-                -1 -> existing?.deadlineEpochMillis
-                else -> System.currentTimeMillis() + TimeUnit.DAYS.toMillis(deadlineDays!!.toLong())
-            }
-            onSave(title.trim(), description.trim(), status, progress, resolvedDeadline)
-        }
-    ) {
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text(if (isAr) "اسم المشروع" else "Project title") },
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = description,
-            onValueChange = { description = it },
-            label = { Text(if (isAr) "الوصف والمراحل ([ ] خطوة)" else "Description & milestones ([ ] step)") },
-            shape = MaterialTheme.shapes.small,
-            minLines = 3,
-            maxLines = 6,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            text = if (isAr) "الحالة" else "Status",
-            style = MaterialTheme.typography.labelMedium
-        )
-        FilterChipRow(
-            items = ProjectStatus.entries,
-            selected = status,
-            labelFor = { s ->
-                when (s) {
-                    ProjectStatus.ACTIVE -> if (isAr) "نشط" else "Active"
-                    ProjectStatus.ON_HOLD -> if (isAr) "معلّق" else "On Hold"
-                    ProjectStatus.COMPLETED -> if (isAr) "مكتمل" else "Completed"
-                    ProjectStatus.ARCHIVED -> if (isAr) "مؤرشف" else "Archived"
-                }
-            },
-            onSelect = { status = it }
-        )
-        Text(
-            text = if (isAr) "الموعد النهائي" else "Deadline",
-            style = MaterialTheme.typography.labelMedium
-        )
-        FilterChipRow(
-            items = listOf<Int?>(null, 7, 14, 30),
-            selected = deadlineDays,
-            labelFor = { d ->
-                when (d) {
-                    null -> if (isAr) "بدون" else "None"
-                    7 -> if (isAr) "7 أيام" else "7 Days"
-                    14 -> if (isAr) "14 يوماً" else "14 Days"
-                    else -> if (isAr) "30 يوماً" else "30 Days"
-                }
-            },
-            onSelect = { deadlineDays = it }
-        )
-        Text(
-            text = if (isAr) "نسبة التقدم الأساسية" else "Base Progress",
-            style = MaterialTheme.typography.labelMedium
-        )
-        FilterChipRow(
-            items = listOf(0, 25, 50, 75, 100),
-            selected = (progress / 25) * 25,
-            labelFor = { BidiUtils.isolateLtr("$it%") },
-            onSelect = { progress = it }
-        )
-    }
-}
-
-@Composable
-private fun ScheduleEditorBottomSheet(
-    existing: ScheduleEventEntity?,
-    projects: List<ProjectEntity>,
-    isAr: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String, String, String, Long, Long) -> Unit
-) {
-    var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
-    var location by remember(existing) { mutableStateOf(existing?.location ?: "") }
-    var categoryTag by remember(existing) { mutableStateOf(existing?.categoryTag ?: "study") }
-    var dayOffset by remember(existing) { mutableIntStateOf(0) }
-    var startHour by remember(existing) { mutableIntStateOf(10) }
-    var durationMinutes by remember(existing) { mutableIntStateOf(60) }
-
-    FormModalSheet(
-        title = if (existing == null) {
-            if (isAr) "كتلة زمنية جديدة" else "New Time Block"
-        } else {
-            if (isAr) "تعديل الموعد" else "Edit Time Block"
-        },
-        saveLabel = if (isAr) "حفظ في الجدول" else "Save Time Block",
-        saveEnabled = title.isNotBlank(),
-        onDismiss = onDismiss,
-        onSave = {
-            val zone = ZoneId.systemDefault()
-            val targetDate = LocalDate.now(zone).plusDays(dayOffset.toLong())
-            val startMillis = targetDate
-                .atTime(startHour, 0)
-                .atZone(zone)
-                .toInstant()
-                .toEpochMilli()
-            val endMillis = startMillis + TimeUnit.MINUTES.toMillis(durationMinutes.toLong())
-            onSave(title.trim(), location.trim(), categoryTag.trim(), startMillis, endMillis)
-        }
-    ) {
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text(if (isAr) "العنوان" else "Title") },
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = location,
-            onValueChange = { location = it },
-            label = { Text(if (isAr) "المكان أو الرابط" else "Location or link") },
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = categoryTag,
-            onValueChange = { categoryTag = it },
-            label = { Text(if (isAr) "الوسم / المشروع" else "Category / Project tag") },
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (projects.isNotEmpty()) {
-            FilterChipRow(
-                items = projects.take(4),
-                selected = projects.firstOrNull { it.title.equals(categoryTag, ignoreCase = true) },
-                labelFor = { it?.title ?: "" },
-                onSelect = { proj -> if (proj != null) categoryTag = proj.title }
-            )
-        }
-        Text(
-            text = if (isAr) "اليوم" else "Day",
-            style = MaterialTheme.typography.labelMedium
-        )
-        FilterChipRow(
-            items = listOf(0, 1, 2, 7),
-            selected = dayOffset,
-            labelFor = { d ->
-                when (d) {
-                    0 -> if (isAr) "اليوم" else "Today"
-                    1 -> if (isAr) "غداً" else "Tomorrow"
-                    2 -> if (isAr) "+2 يوم" else "+2 Days"
-                    else -> if (isAr) "+أسبوع" else "+7 Days"
-                }
-            },
-            onSelect = { dayOffset = it }
-        )
-        Text(
-            text = if (isAr) "وقت البداية" else "Start Hour",
-            style = MaterialTheme.typography.labelMedium
-        )
-        FilterChipRow(
-            items = listOf(8, 10, 13, 16, 19, 21),
-            selected = startHour,
-            labelFor = { h -> BidiUtils.isolateLtr(String.format("%02d:00", h)) },
-            onSelect = { startHour = it }
-        )
-        Text(
-            text = if (isAr) "المدة" else "Duration",
-            style = MaterialTheme.typography.labelMedium
-        )
-        FilterChipRow(
-            items = listOf(30, 60, 90, 120),
-            selected = durationMinutes,
-            labelFor = { m -> BidiUtils.isolateLtr("${m}m") },
-            onSelect = { durationMinutes = it }
-        )
-    }
-}
-
-@Composable
-private fun ResourceEditorBottomSheet(
-    existing: ResourceEntity?,
-    isAr: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String, String, ResourceKind, String, Int, Boolean) -> Unit
-) {
-    var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
-    var urlOrPath by remember(existing) { mutableStateOf(existing?.urlOrPath ?: "") }
-    var kind by remember(existing) { mutableStateOf(existing?.kind ?: ResourceKind.ARTICLE) }
-    var tagsCsv by remember(existing) { mutableStateOf(existing?.tagsCsv ?: "") }
-    var progress by remember(existing) { mutableIntStateOf(existing?.progressPercent ?: 0) }
-    var isFavorite by remember(existing) { mutableStateOf(existing?.isFavorite ?: false) }
-
-    FormModalSheet(
-        title = if (existing == null) {
-            if (isAr) "مصدر جديد" else "New Resource"
-        } else {
-            if (isAr) "تعديل المصدر" else "Edit Resource"
-        },
-        saveLabel = if (isAr) "حفظ المصدر" else "Save Resource",
-        saveEnabled = title.isNotBlank(),
-        onDismiss = onDismiss,
-        onSave = {
-            onSave(title.trim(), urlOrPath.trim(), kind, tagsCsv.trim(), progress, isFavorite)
-        }
-    ) {
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = { Text(if (isAr) "عنوان المصدر" else "Resource title") },
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        FilterChipRow(
-            items = ResourceKind.entries,
-            selected = kind,
-            labelFor = { k ->
-                when (k) {
-                    ResourceKind.COURSE -> if (isAr) "دورة" else "Course"
-                    ResourceKind.BOOK -> if (isAr) "كتاب" else "Book"
-                    ResourceKind.ARTICLE -> if (isAr) "مقال" else "Article"
-                    ResourceKind.LINK -> if (isAr) "رابط" else "Link"
-                    ResourceKind.VIDEO -> if (isAr) "فيديو" else "Video"
-                }
-            },
-            onSelect = { kind = it }
-        )
-        OutlinedTextField(
-            value = urlOrPath,
-            onValueChange = { urlOrPath = it },
-            label = { Text(if (isAr) "الرابط أو تفاصيل المرجع" else "URL, path, or reference detail") },
-            shape = MaterialTheme.shapes.small,
-            maxLines = 3,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = tagsCsv,
-            onValueChange = { tagsCsv = it },
-            label = { Text(if (isAr) "الوسوم (مفصولة بفاصلة)" else "Tags (comma-separated)") },
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            text = if (isAr) "نسبة القراءة / الإنجاز" else "Progress",
-            style = MaterialTheme.typography.labelMedium
-        )
-        FilterChipRow(
-            items = listOf(0, 25, 50, 75, 100),
-            selected = (progress / 25) * 25,
-            labelFor = { BidiUtils.isolateLtr("$it%") },
-            onSelect = { progress = it }
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (isAr) "إضافة إلى المفضلة" else "Mark as favorite",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Switch(checked = isFavorite, onCheckedChange = { isFavorite = it })
-        }
-    }
-}
-
-private fun toggleProjectMilestone(
-    project: ProjectEntity,
-    lineIndex: Int,
-    linkedTasks: List<TaskEntity>
-): ProjectEntity {
-    val lines = project.description.lines().toMutableList()
-    if (lineIndex !in lines.indices) return project
-    val line = lines[lineIndex]
-    lines[lineIndex] = when {
-        line.trimStart().startsWith("[ ] ") -> line.replaceFirst("[ ] ", "[x] ")
-        line.trimStart().startsWith("[x] ") -> line.replaceFirst("[x] ", "[ ] ")
-        line.trimStart().startsWith("- [ ] ") -> line.replaceFirst("- [ ] ", "- [x] ")
-        line.trimStart().startsWith("- [x] ") -> line.replaceFirst("- [x] ", "- [ ] ")
-        else -> line
-    }
-    val nextDesc = lines.joinToString("\n")
-    val nextPercent = computeProjectProgress(nextDesc, linkedTasks, project.progressPercent)
-    val nextStatus = when {
-        nextPercent == 100 -> ProjectStatus.COMPLETED
-        project.status == ProjectStatus.COMPLETED -> ProjectStatus.ACTIVE
-        else -> project.status
-    }
-    return project.copy(
-        description = nextDesc,
-        progressPercent = nextPercent,
-        status = nextStatus,
-        updatedAtEpochMillis = System.currentTimeMillis()
-    )
-}
-
-private fun computeProjectProgress(
-    description: String,
-    linkedTasks: List<TaskEntity>,
-    fallbackPercent: Int
-): Int {
-    var totalSteps = 0
-    var doneSteps = 0
-
-    description.lines().forEach { raw ->
-        val t = raw.trimStart()
-        when {
-            t.startsWith("[x] ") || t.startsWith("- [x] ") -> {
-                totalSteps++
-                doneSteps++
-            }
-            t.startsWith("[ ] ") || t.startsWith("- [ ] ") -> {
-                totalSteps++
-            }
-        }
-    }
-
-    linkedTasks.forEach { task ->
-        totalSteps++
-        if (task.isCompleted) doneSteps++
-    }
-
-    return if (totalSteps > 0) {
-        ((doneSteps.toFloat() / totalSteps.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
-    } else {
-        fallbackPercent.coerceIn(0, 100)
     }
 }

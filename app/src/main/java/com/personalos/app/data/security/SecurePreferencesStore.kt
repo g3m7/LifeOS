@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.personalos.app.ui.theme.AppLanguage
 import com.personalos.app.ui.theme.AppThemeMode
@@ -86,6 +87,8 @@ data class UserSettingsState(
     val trashItems: List<TrashedItemRecord> = emptyList(),
     val useDynamicColor: Boolean = false,
     val appLockEnabled: Boolean = false,
+    val hiddenHubs: Set<String> = emptySet(),
+    val gridSections: Set<String> = emptySet(),
     val dailyDigestEnabled: Boolean = false,
     val dailyDigestHour: Int = 8,
     val dailyDigestMinute: Int = 0,
@@ -124,6 +127,8 @@ class SecurePreferencesStore(
         val TRASH_ITEMS_JSON = stringPreferencesKey("trash_items_json")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val APP_LOCK = booleanPreferencesKey("app_lock_enabled")
+        val HIDDEN_HUBS = stringSetPreferencesKey("hidden_hubs")
+        val GRID_SECTIONS = stringSetPreferencesKey("grid_sections")
         val DIGEST_ENABLED = booleanPreferencesKey("daily_digest_enabled")
         val DIGEST_HOUR = intPreferencesKey("daily_digest_hour")
         val DIGEST_MINUTE = intPreferencesKey("daily_digest_minute")
@@ -149,6 +154,8 @@ class SecurePreferencesStore(
             trashItems = decodeTrashList(prefs[Keys.TRASH_ITEMS_JSON]),
             useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             appLockEnabled = prefs[Keys.APP_LOCK] ?: false,
+            hiddenHubs = prefs[Keys.HIDDEN_HUBS] ?: emptySet(),
+            gridSections = prefs[Keys.GRID_SECTIONS] ?: emptySet(),
             dailyDigestEnabled = prefs[Keys.DIGEST_ENABLED] ?: false,
             dailyDigestHour = prefs[Keys.DIGEST_HOUR] ?: 8,
             dailyDigestMinute = prefs[Keys.DIGEST_MINUTE] ?: 0,
@@ -174,6 +181,20 @@ class SecurePreferencesStore(
 
     suspend fun setUseDynamicColor(enabled: Boolean) {
         context.personalOsDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setHubHidden(hub: String, hidden: Boolean) {
+        context.personalOsDataStore.edit {
+            val cur = it[Keys.HIDDEN_HUBS] ?: emptySet()
+            it[Keys.HIDDEN_HUBS] = if (hidden) cur + hub else cur - hub
+        }
+    }
+
+    suspend fun setGridSection(section: String, grid: Boolean) {
+        context.personalOsDataStore.edit {
+            val cur = it[Keys.GRID_SECTIONS] ?: emptySet()
+            it[Keys.GRID_SECTIONS] = if (grid) cur + section else cur - section
+        }
     }
 
     suspend fun setAppLockEnabled(enabled: Boolean) {

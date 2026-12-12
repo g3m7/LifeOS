@@ -115,6 +115,8 @@ fun OnboardingScreen(
                         AppThemeMode.SYSTEM -> if (isAr) "تلقائي" else "System"
                         AppThemeMode.LIGHT -> if (isAr) "فاتح" else "Light"
                         AppThemeMode.DARK -> if (isAr) "داكن" else "Dark"
+                        AppThemeMode.AMOLED -> if (isAr) "أسود" else "AMOLED"
+                        AppThemeMode.MIDNIGHT -> if (isAr) "ليلي" else "Midnight"
                     }
                 },
                 onSelect = onSetTheme

@@ -31,6 +31,8 @@ import com.personalos.app.ui.components.LocalOnOpenSearch
 import com.personalos.app.ui.components.LocalOnQuickAdd
 import com.personalos.app.ui.components.LocalPreferencesStore
 import com.personalos.app.ui.components.LocalShowUndo
+import com.personalos.app.ui.components.LocalTrash
+import com.personalos.app.ui.components.TrashActions
 import com.personalos.app.ui.components.LocalUserSettings
 import com.personalos.app.ui.features.AppLockGate
 import com.personalos.app.ui.features.GlobalSearchOverlay
@@ -40,6 +42,10 @@ import com.personalos.app.ui.screens.ReportsScreen
 import kotlinx.coroutines.launch
 import com.personalos.app.ui.navigation.Destination
 import com.personalos.app.ui.navigation.DoubleBottomNavBar
+import com.personalos.app.ui.navigation.Hub
+import com.personalos.app.ui.components.LocalOnOpenSettings
+import com.personalos.app.ui.components.LocalNavigate
+import androidx.compose.runtime.mutableStateMapOf
 import com.personalos.app.ui.navigation.DoubleNavMetrics
 import com.personalos.app.ui.navigation.LocalBottomContentPadding
 import com.personalos.app.ui.screens.GoalsHabitsFocusScreen
@@ -110,6 +116,26 @@ fun AppScaffold(viewModel: MainViewModel) {
         }
     }
 
+    val lastInHub = remember { mutableStateMapOf<Hub, Destination>() }
+    LaunchedEffect(currentDestination) {
+        Hub.of(currentDestination)?.let { lastInHub[it] = currentDestination }
+    }
+
+    val trashItems by viewModel.trashItemsFlow.collectAsStateWithLifecycle()
+    val trashActions = TrashActions(
+        items = trashItems,
+        moveToTrash = { kind, id, title ->
+            viewModel.moveToTrash(kind, id)
+            showUndo(
+                if (isAr) "تم نقل \"$title\" إلى السلة" else "\"$title\" moved to Trash",
+                if (isAr) "تراجع" else "Undo"
+            ) { viewModel.restoreFromTrash(kind, id) }
+        },
+        restore = { kind, id -> viewModel.restoreFromTrash(kind, id) },
+        deleteForever = { kind, id -> viewModel.deleteForever(kind, id) },
+        emptyAll = { viewModel.emptyTrash() }
+    )
+
     LaunchedEffect(viewModel) {
         viewModel.feedback.collect { fb ->
             snackbarHostState.showSnackbar(fb.message)
@@ -146,7 +172,10 @@ fun AppScaffold(viewModel: MainViewModel) {
             LocalPreferencesStore provides viewModel.preferencesStore,
             LocalOnOpenSearch provides { searchOpen = true },
             LocalOnQuickAdd provides { quickAddOpen = true },
-            LocalShowUndo provides showUndo
+            LocalShowUndo provides showUndo,
+            LocalTrash provides trashActions,
+            LocalOnOpenSettings provides (if (currentDestination == Destination.SETTINGS) null else { { viewModel.navigateTo(Destination.SETTINGS) } }),
+            LocalNavigate provides { d -> viewModel.navigateTo(d) }
         ) {
         Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -157,7 +186,13 @@ fun AppScaffold(viewModel: MainViewModel) {
                 DoubleBottomNavBar(
                     currentDestination = currentDestination,
                     language = settings.language,
-                    onSelect = viewModel::navigateTo
+                    hiddenHubs = settings.hiddenHubs,
+                    onSelect = { hub ->
+                        // Re-tapping the current hub does nothing; otherwise reopen the last tab used in it.
+                        if (Hub.of(currentDestination) != hub) {
+                            viewModel.navigateTo(lastInHub[hub] ?: hub.home)
+                        }
+                    }
                 )
             }
         ) { innerPadding ->
@@ -261,6 +296,7 @@ fun AppScaffold(viewModel: MainViewModel) {
                             onSetAppLock = viewModel::setAppLockEnabled,
                             onSetDailyDigest = viewModel::setDailyDigest,
                             onOpenReports = { viewModel.navigateTo(Destination.REPORTS) },
+                            onSetHubHidden = viewModel::setHubHidden,
                             onSetVault = viewModel::setVaultCredential,
                             onRemoveVault = viewModel::removeVaultCredential,
                             onVerifyVault = viewModel::unlockVault

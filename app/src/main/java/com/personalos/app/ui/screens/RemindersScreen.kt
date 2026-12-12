@@ -55,6 +55,7 @@ import com.personalos.app.data.local.RepeatRule
 import com.personalos.app.ui.ReminderFilterKind
 import com.personalos.app.ui.RemindersUiState
 import com.personalos.app.ui.components.EmptyStateCard
+import com.personalos.app.ui.components.CardOverflowMenu
 import com.personalos.app.ui.components.FilterChipRow
 import com.personalos.app.ui.components.FormModalSheet
 import com.personalos.app.ui.components.ScreenTopHeader
@@ -88,6 +89,9 @@ fun RemindersScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
+                showTrashMenu = true,
+                isAr = isAr,
+                trashKinds = setOf(com.personalos.app.ui.TrashItemKind.REMINDER),
                 title = if (isAr) "التنبيهات" else "Reminders",
                 subtitle = if (isAr) {
                     "تنبيهات محلية دقيقة (${BidiUtils.isolateLtr("${state.activeCount}")} نشط)"
@@ -95,6 +99,8 @@ fun RemindersScreen(
                     "Offline alarm-ready alerts (${state.activeCount} active)"
                 }
             )
+
+            com.personalos.app.ui.navigation.TasksHubTabs(com.personalos.app.ui.navigation.Destination.REMINDERS, isAr)
 
             FilterChipRow(
                 items = ReminderFilterKind.entries,
@@ -153,7 +159,13 @@ fun RemindersScreen(
                                 editingReminder = reminder
                                 showSheet = true
                             },
-                            onDelete = { onDelete(reminder) }
+                            onDelete = {
+                                onDelete(reminder)
+                                showUndo(
+                                    if (isAr) "تم حذف التنبيه" else "Reminder deleted",
+                                    if (isAr) "تراجع" else "Undo"
+                                ) { onRestore(reminder) }
+                            }
                         )
                         }
                     }
@@ -241,14 +253,7 @@ private fun ReminderCard(
                         )
                     }
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = if (isAr) "حذف" else "Delete",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                CardOverflowMenu(isAr = isAr, onDelete = onDelete)
             }
 
             Row(

@@ -60,3 +60,29 @@ enum class Destination(
         val bottomRow: List<Destination> = entries.filter { it.row == 1 }
     }
 }
+
+/**
+ * The 6 hubs shown in the bottom bar. Each hub groups related screens (Destinations),
+ * which are switched with the tab chips inside the screens. Settings lives in the top bar.
+ */
+enum class Hub(
+    val home: Destination,
+    val members: List<Destination>,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val labelAr: String,
+    val labelEn: String
+) {
+    TODAY(Destination.TODAY, listOf(Destination.TODAY, Destination.REPORTS), Destination.TODAY.selectedIcon, Destination.TODAY.unselectedIcon, "اليوم", "Today"),
+    TASKS(Destination.TASKS, listOf(Destination.TASKS, Destination.REMINDERS), Destination.TASKS.selectedIcon, Destination.TASKS.unselectedIcon, "المهام", "Tasks"),
+    WORK(Destination.PROJECTS, listOf(Destination.PROJECTS, Destination.SCHEDULE, Destination.RESOURCES), Destination.PROJECTS.selectedIcon, Destination.PROJECTS.unselectedIcon, "العمل", "Work"),
+    NOTES(Destination.NOTES, listOf(Destination.NOTES), Destination.NOTES.selectedIcon, Destination.NOTES.unselectedIcon, "الملاحظات", "Notes"),
+    WALLET(Destination.WALLET, listOf(Destination.WALLET), Destination.WALLET.selectedIcon, Destination.WALLET.unselectedIcon, "المحفظة", "Wallet"),
+    GROWTH(Destination.GOALS, listOf(Destination.GOALS, Destination.HABITS, Destination.FOCUS), Destination.GOALS.selectedIcon, Destination.GOALS.unselectedIcon, "النمو", "Growth");
+
+    fun label(isAr: Boolean): String = if (isAr) labelAr else labelEn
+
+    companion object {
+        fun of(destination: Destination): Hub? = entries.firstOrNull { destination in it.members }
+    }
+}

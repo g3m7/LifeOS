@@ -47,6 +47,9 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
+    @Query("DELETE FROM tasks WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedTasks(id: String)
+
     @Delete
     suspend fun delete(task: TaskEntity)
 
@@ -79,6 +82,9 @@ interface ProjectDao {
 
     @Query("DELETE FROM projects WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
+    @Query("DELETE FROM projects WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedProjects(id: String)
 
     @Delete
     suspend fun delete(project: ProjectEntity)
@@ -115,6 +121,9 @@ interface ScheduleDao {
 
     @Query("DELETE FROM schedule_events WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
+    @Query("DELETE FROM schedule_events WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedEvents(id: String)
 
     @Delete
     suspend fun delete(event: ScheduleEventEntity)
@@ -170,6 +179,9 @@ interface GoalDao {
     @Query("DELETE FROM goals WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
+    @Query("DELETE FROM goals WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedGoals(id: String)
+
     @Delete
     suspend fun delete(goal: GoalEntity)
 
@@ -217,6 +229,9 @@ interface HabitDao {
 
     @Query("DELETE FROM habits WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
+    @Query("DELETE FROM habits WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedHabits(id: String)
 
     @Delete
     suspend fun deleteHabit(habit: HabitEntity)
@@ -278,6 +293,9 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
 
+    @Query("DELETE FROM notes WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedNotes(id: String)
+
     @Delete
     suspend fun delete(note: NoteEntity)
 
@@ -334,6 +352,9 @@ interface ResourceDao {
 
     @Query("DELETE FROM resources WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
+    @Query("DELETE FROM resources WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedResources(id: String)
 
     @Delete
     suspend fun delete(resource: ResourceEntity)
@@ -465,14 +486,26 @@ interface WalletDao {
     @Query("DELETE FROM wallet_transactions WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTransactions(cutoffMillis: Long)
 
+    @Query("DELETE FROM wallet_transactions WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedTransactions(id: String)
+
     @Query("DELETE FROM wallet_accounts WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredAccounts(cutoffMillis: Long)
+
+    @Query("DELETE FROM wallet_accounts WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedAccounts(id: String)
 
     @Query("DELETE FROM wallet_debts WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredDebts(cutoffMillis: Long)
 
+    @Query("DELETE FROM wallet_debts WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedDebts(id: String)
+
     @Query("DELETE FROM wallet_bills WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredBills(cutoffMillis: Long)
+
+    @Query("DELETE FROM wallet_bills WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedBills(id: String)
 }
 
 @Dao
@@ -506,6 +539,9 @@ interface ReminderDao {
 
     @Query("DELETE FROM reminders WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
     suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
+    @Query("DELETE FROM reminders WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedReminders(id: String)
 
     @Delete
     suspend fun delete(reminder: ReminderEntity)

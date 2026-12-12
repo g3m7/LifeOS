@@ -28,11 +28,13 @@ import com.personalos.app.data.local.TaskEntity
 import com.personalos.app.data.local.TaskPriority
 import com.personalos.app.data.security.CardThemePreset
 import com.personalos.app.data.security.SecurePreferencesStore
-import com.personalos.app.data.security.TrashedItemRecord
 import com.personalos.app.data.security.UserSettingsState
 import com.personalos.app.ui.TaskGroupKind
 import com.personalos.app.ui.TasksUiState
 import com.personalos.app.ui.components.EmptyStateCard
+import com.personalos.app.ui.components.CategoryField
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.personalos.app.ui.components.categoryOf
 import com.personalos.app.ui.components.FilterChipRow
 import com.personalos.app.ui.components.FormModalSheet
 import com.personalos.app.ui.components.ScreenTopHeader
@@ -72,12 +74,12 @@ fun TasksScreen(
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showSheet by remember { mutableStateOf(false) }
     var showPageThemePicker by remember { mutableStateOf(false) }
-    var showTrashSheet by remember { mutableStateOf(false) }
     var itemThemeTarget by remember { mutableStateOf<TaskEntity?>(null) }
-
-    val taskTrashItems = remember(settings.trashItems) {
-        settings.trashItems.filter { it.type == "TASK" }
+    var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val allCategories = remember(state.groups) {
+        state.groups.flatMap { g -> g.items.map { categoryOf(it.tagsCsv) } }.filter { it.isNotEmpty() }.distinct().sorted()
     }
+
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -87,6 +89,9 @@ fun TasksScreen(
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     ScreenTopHeader(
+                        showTrashMenu = true,
+                        isAr = isAr,
+                        trashKinds = setOf(com.personalos.app.ui.TrashItemKind.TASK),
                         title = if (isAr) "المهام" else "Tasks",
                         subtitle = if (isAr) {
                             "مجمّعة حسب الأولوية والموعد (${BidiUtils.isolateLtr(state.totalCount.toString())})"
@@ -106,21 +111,6 @@ fun TasksScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    BadgedBox(
-                        badge = {
-                            if (taskTrashItems.isNotEmpty()) {
-                                Badge { Text("${taskTrashItems.size}") }
-                            }
-                        }
-                    ) {
-                        IconButton(onClick = { showTrashSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = if (isAr) "سلة المهملات" else "Trash",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
             }
 
@@ -133,6 +123,18 @@ fun TasksScreen(
                     onSelect = { preset ->
                         scope.launch { prefsStore.setPageTheme("TASKS", preset) }
                     },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
+            com.personalos.app.ui.navigation.TasksHubTabs(com.personalos.app.ui.navigation.Destination.TASKS, isAr)
+
+            if (allCategories.isNotEmpty()) {
+                FilterChipRow(
+                    items = listOf<String?>(null) + allCategories,
+                    selected = categoryFilter,
+                    labelFor = { it ?: if (isAr) "كل التصنيفات" else "All categories" },
+                    onSelect = { categoryFilter = it },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
@@ -178,31 +180,22 @@ fun TasksScreen(
                     }
                 } else {
                     state.groups.forEach { group ->
+                        val groupItems = group.items.filter { categoryFilter == null || categoryOf(it.tagsCsv) == categoryFilter }
+                        if (groupItems.isEmpty()) return@forEach
                         item(key = "header_${group.kind.name}") {
-                            TaskGroupHeader(kind = group.kind, count = group.items.size, isAr = isAr)
+                            TaskGroupHeader(kind = group.kind, count = groupItems.size, isAr = isAr)
                         }
-                        items(group.items, key = { it.id }) { task ->
+                        items(groupItems, key = { it.id }) { task ->
                             val resolvedTheme = settings.resolveThemeFor("TASKS", "task_${task.id}")
                             SwipeActionBox(
                                 onSwipeRight = { onToggleComplete(task) },
-                                onSwipeLeft = { val recId = "task_${task.id}_${System.currentTimeMillis()}"
-                                scope.launch {
-                                    prefsStore.moveToTrash(
-                                        TrashedItemRecord(
-                                            id = recId, type = "TASK", title = task.title, body = task.notes,
-                                            tagsCsv = task.tagsCsv, extraMeta = task.priority.name,
-                                            deletedAtEpochMillis = System.currentTimeMillis()
-                                        )
-                                    )
+                                onSwipeLeft = {
+                                    onDeleteTask(task)
+                                    showUndo(
+                                        if (isAr) "تم حذف \"${task.title}\"" else "Deleted \"${task.title}\"",
+                                        if (isAr) "تراجع" else "Undo"
+                                    ) { onRestoreTask(task) }
                                 }
-                                onDeleteTask(task)
-                                showUndo(
-                                    if (isAr) "تم حذف \"${task.title}\"" else "Deleted \"${task.title}\"",
-                                    if (isAr) "تراجع" else "Undo"
-                                ) {
-                                    onRestoreTask(task)
-                                    scope.launch { prefsStore.removeFromTrash(recId) }
-                                } }
                             ) {
                                 TaskCard(
                                 task = task,
@@ -218,20 +211,11 @@ fun TasksScreen(
                                     showSheet = true
                                 },
                                 onDelete = {
-                                    scope.launch {
-                                        prefsStore.moveToTrash(
-                                            TrashedItemRecord(
-                                                id = "task_${task.id}_${System.currentTimeMillis()}",
-                                                type = "TASK",
-                                                title = task.title,
-                                                body = task.notes,
-                                                tagsCsv = task.tagsCsv,
-                                                extraMeta = task.priority.name,
-                                                deletedAtEpochMillis = System.currentTimeMillis()
-                                            )
-                                        )
-                                    }
                                     onDeleteTask(task)
+                                    showUndo(
+                                        if (isAr) "تم حذف \"${task.title}\"" else "Deleted \"${task.title}\"",
+                                        if (isAr) "تراجع" else "Undo"
+                                    ) { onRestoreTask(task) }
                                 }
                             )
                             }
@@ -261,6 +245,7 @@ fun TasksScreen(
             isAr = isAr,
             isDark = isDark,
             onDismiss = { showSheet = false },
+            categorySuggestions = allCategories,
             onSave = { title, notes, priority, dueMillis, tags, chosenTheme, repeat ->
                 editingTask?.let { existing ->
                     scope.launch { prefsStore.setItemTheme("task_${existing.id}", chosenTheme) }
@@ -285,22 +270,6 @@ fun TasksScreen(
         )
     }
 
-    if (showTrashSheet) {
-        TrashModalSheet(
-            title = if (isAr) "سلة مهملات المهام" else "Tasks Trash",
-            items = taskTrashItems,
-            isAr = isAr,
-            onRestore = { rec ->
-                val prio = runCatching { TaskPriority.valueOf(rec.extraMeta) }.getOrDefault(TaskPriority.MEDIUM)
-                onSaveTask(null, rec.title, rec.body, prio, null, rec.tagsCsv, "NONE")
-                scope.launch { prefsStore.removeFromTrash(rec.id) }
-            },
-            onDeleteForever = { rec ->
-                scope.launch { prefsStore.removeFromTrash(rec.id) }
-            },
-            onDismiss = { showTrashSheet = false }
-        )
-    }
 }
 
 @Composable
@@ -345,6 +314,10 @@ private fun TaskCard(
 ) {
     val semantic = MaterialTheme.semanticColors
     var showRescheduleMenu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete) {
+        com.personalos.app.ui.components.ConfirmDeleteDialog(isAr = isAr, onConfirm = onDelete, onDismiss = { confirmDelete = false })
+    }
 
     val customColors = resolvedPreset.resolveColors(isDark)
     val cardBorder = customColors?.third ?: MaterialTheme.colorScheme.outlineVariant
@@ -431,9 +404,9 @@ private fun TaskCard(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        task.tagsCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { tag ->
+                        categoryOf(task.tagsCsv).takeIf { it.isNotEmpty() }?.let { cat ->
                             Text(
-                                text = BidiUtils.formatTag(tag),
+                                text = cat,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -495,7 +468,7 @@ private fun TaskCard(
                             text = { Text(if (isAr) "نقل للسلة" else "Move to Trash", color = semantic.error) },
                             onClick = {
                                 showRescheduleMenu = false
-                                onDelete()
+                                confirmDelete = true
                             }
                         )
                     }
@@ -563,6 +536,7 @@ private fun TaskEditorBottomSheet(
     isAr: Boolean,
     isDark: Boolean,
     onDismiss: () -> Unit,
+    categorySuggestions: List<String>,
     onSave: (String, String, TaskPriority, Long?, String, CardThemePreset, String) -> Unit
 ) {
     var repeat by remember(existing) { mutableStateOf(existing?.repeatRule ?: "NONE") }
@@ -572,7 +546,7 @@ private fun TaskEditorBottomSheet(
     var dueOption by remember(existing) {
         mutableIntStateOf(if (existing?.dueAtEpochMillis == null) 0 else 1)
     }
-    var tagsCsv by remember(existing) { mutableStateOf(existing?.tagsCsv ?: "") }
+    var tagsCsv by remember(existing) { mutableStateOf(categoryOf(existing?.tagsCsv ?: "")) }
     var chosenTheme by remember(existing, initialTheme) { mutableStateOf(initialTheme) }
 
     FormModalSheet(
@@ -647,13 +621,11 @@ private fun TaskEditorBottomSheet(
             },
             onSelect = { repeat = it }
         )
-        OutlinedTextField(
+        CategoryField(
             value = tagsCsv,
             onValueChange = { tagsCsv = it },
-            label = { Text(if (isAr) "الوسوم (مفصولة بفاصلة)" else "Tags (comma-separated)") },
-            shape = MaterialTheme.shapes.small,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            suggestions = categorySuggestions,
+            isAr = isAr
         )
         ThemePresetStrip(
             title = if (isAr) "ثيم هذه المهمة" else "Task Card Theme",

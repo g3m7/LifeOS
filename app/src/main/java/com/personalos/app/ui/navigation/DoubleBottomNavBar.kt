@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.personalos.app.core.i18n.AppStrings
 import com.personalos.app.ui.theme.AppLanguage
 import com.personalos.app.ui.theme.PillShape
 
@@ -47,10 +46,10 @@ import com.personalos.app.ui.theme.PillShape
  * 2 rows * 48.dp + 1.dp divider + 8.dp vertical padding = 105.dp (+ system nav bar insets).
  */
 object DoubleNavMetrics {
-    val RowHeight: Dp = 48.dp
+    val RowHeight: Dp = 56.dp
     val IconSize: Dp = 20.dp
     val VerticalPadding: Dp = 4.dp
-    val TotalBarContentHeight: Dp = (RowHeight * 2) + (VerticalPadding * 2) + 1.dp
+    val TotalBarContentHeight: Dp = RowHeight + (VerticalPadding * 2) + 1.dp
 }
 
 /**
@@ -63,10 +62,12 @@ val LocalBottomContentPadding = staticCompositionLocalOf { PaddingValues(0.dp) }
 fun DoubleBottomNavBar(
     currentDestination: Destination,
     language: AppLanguage,
-    onSelect: (Destination) -> Unit,
-    modifier: Modifier = Modifier
+    onSelect: (Hub) -> Unit,
+    modifier: Modifier = Modifier,
+    hiddenHubs: Set<String> = emptySet()
 ) {
-    val navLabels = AppStrings.nav(language)
+    val isAr = language == AppLanguage.ARABIC
+    val currentHub = Hub.of(currentDestination)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -90,16 +91,9 @@ fun DoubleBottomNavBar(
                     .padding(horizontal = 4.dp, vertical = DoubleNavMetrics.VerticalPadding)
             ) {
                 NavBarRow(
-                    items = Destination.topRow,
-                    currentDestination = currentDestination,
-                    labelFor = { it.labelSelector(navLabels) },
-                    onSelect = onSelect
-                )
-                Spacer(modifier = Modifier.height(1.dp))
-                NavBarRow(
-                    items = Destination.bottomRow,
-                    currentDestination = currentDestination,
-                    labelFor = { it.labelSelector(navLabels) },
+                    currentHub = currentHub,
+                    isAr = isAr,
+                    hubs = Hub.entries.filter { it == Hub.TODAY || it.name !in hiddenHubs },
                     onSelect = onSelect
                 )
             }
@@ -109,10 +103,10 @@ fun DoubleBottomNavBar(
 
 @Composable
 private fun NavBarRow(
-    items: List<Destination>,
-    currentDestination: Destination,
-    labelFor: (Destination) -> String,
-    onSelect: (Destination) -> Unit
+    currentHub: Hub?,
+    isAr: Boolean,
+    hubs: List<Hub>,
+    onSelect: (Hub) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -121,13 +115,12 @@ private fun NavBarRow(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEach { destination ->
-            val isSelected = destination == currentDestination
+        hubs.forEach { hub ->
             DoubleNavTabItem(
-                destination = destination,
-                label = labelFor(destination),
-                selected = isSelected,
-                onClick = { onSelect(destination) },
+                hub = hub,
+                label = hub.label(isAr),
+                selected = hub == currentHub,
+                onClick = { onSelect(hub) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -136,7 +129,7 @@ private fun NavBarRow(
 
 @Composable
 private fun DoubleNavTabItem(
-    destination: Destination,
+    hub: Hub,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -182,7 +175,7 @@ private fun DoubleNavTabItem(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+                imageVector = if (selected) hub.selectedIcon else hub.unselectedIcon,
                 contentDescription = label,
                 tint = contentColor,
                 modifier = Modifier.size(DoubleNavMetrics.IconSize)

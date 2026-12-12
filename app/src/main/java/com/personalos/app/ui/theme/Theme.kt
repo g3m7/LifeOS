@@ -14,13 +14,14 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 
-enum class AppThemeMode { SYSTEM, LIGHT, DARK }
+enum class AppThemeMode { SYSTEM, LIGHT, DARK, AMOLED, MIDNIGHT }
 
 enum class AppLanguage(val code: String, val layoutDirection: LayoutDirection) {
     ENGLISH("en", LayoutDirection.Ltr),
@@ -61,13 +62,27 @@ fun PersonalOsTheme(
     val isDark = when (themeMode) {
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
         AppThemeMode.LIGHT -> false
-        AppThemeMode.DARK -> true
+        AppThemeMode.DARK, AppThemeMode.AMOLED, AppThemeMode.MIDNIGHT -> true
     }
 
     val context = LocalContext.current
     val colorScheme = when {
         useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        isDark && themeMode == AppThemeMode.AMOLED -> DarkColorScheme.copy(
+            background = Color(0xFF000000),
+            surface = Color(0xFF0A0A0A),
+            surfaceVariant = Color(0xFF151515),
+            outline = Color(0xFF3A3A3A),
+            outlineVariant = Color(0xFF242424)
+        )
+        isDark && themeMode == AppThemeMode.MIDNIGHT -> DarkColorScheme.copy(
+            background = Color(0xFF0A1024),
+            surface = Color(0xFF111936),
+            surfaceVariant = Color(0xFF1A2347),
+            outline = Color(0xFF3B4A7A),
+            outlineVariant = Color(0xFF26325C)
+        )
         isDark -> DarkColorScheme
         else -> LightColorScheme
     }

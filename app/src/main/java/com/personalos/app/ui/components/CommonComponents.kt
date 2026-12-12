@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -99,7 +100,10 @@ fun rememberScreenListPadding(hasFab: Boolean = true): PaddingValues {
 fun ScreenTopHeader(
     title: String,
     subtitle: String? = null,
-    trailing: @Composable (() -> Unit)? = null
+    trailing: @Composable (() -> Unit)? = null,
+    trashKinds: Set<com.personalos.app.ui.TrashItemKind>? = null,
+    showTrashMenu: Boolean = false,
+    isAr: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -134,9 +138,22 @@ fun ScreenTopHeader(
                 )
             }
         }
+        val onSettings = LocalOnOpenSettings.current
+        if (onSettings != null) {
+            IconButton(onClick = onSettings) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = if (isAr) "الإعدادات" else "Settings",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         if (trailing != null) {
             Spacer(modifier = Modifier.width(4.dp))
             trailing()
+        }
+        if (showTrashMenu) {
+            HeaderTrashMenu(isAr = isAr, kinds = trashKinds)
         }
     }
 }
