@@ -560,3 +560,42 @@ interface ReminderDao {
     )
     suspend fun getWidgetTodaySummary(nowMillis: Long, dayStartMillis: Long): WidgetTodaySummary
 }
+
+@Dao
+interface WalletCardDao {
+    @Query("SELECT * FROM wallet_cards WHERE isDeleted = 0 ORDER BY createdAtEpochMillis DESC")
+    fun observeAll(): Flow<List<WalletCardEntity>>
+
+    @Query("SELECT * FROM wallet_cards WHERE isDeleted = 1 ORDER BY deletedAtEpochMillis DESC")
+    fun observeTrashed(): Flow<List<WalletCardEntity>>
+
+    @Query("SELECT * FROM wallet_cards WHERE isDeleted = 0")
+    suspend fun getAllOnce(): List<WalletCardEntity>
+
+    @Query("SELECT * FROM wallet_cards WHERE id = :id")
+    suspend fun getById(id: String): WalletCardEntity?
+
+    @Query("SELECT * FROM wallet_cards WHERE isDeleted = 1 AND (:id IS NULL OR id = :id)")
+    suspend fun getTrashedOnce(id: String?): List<WalletCardEntity>
+
+    @Upsert
+    suspend fun upsert(card: WalletCardEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<WalletCardEntity>)
+
+    @Query("UPDATE wallet_cards SET isDeleted = 1, deletedAtEpochMillis = :deletedAt WHERE id = :id")
+    suspend fun moveToTrash(id: String, deletedAt: Long)
+
+    @Query("UPDATE wallet_cards SET isDeleted = 0, deletedAtEpochMillis = NULL WHERE id = :id")
+    suspend fun restoreFromTrash(id: String)
+
+    @Query("DELETE FROM wallet_cards WHERE isDeleted = 1 AND deletedAtEpochMillis < :cutoffMillis")
+    suspend fun purgeExpiredTrash(cutoffMillis: Long)
+
+    @Query("DELETE FROM wallet_cards WHERE id = :id AND isDeleted = 1")
+    suspend fun purgeTrashedCards(id: String)
+
+    @Query("DELETE FROM wallet_cards")
+    suspend fun clearAll()
+}

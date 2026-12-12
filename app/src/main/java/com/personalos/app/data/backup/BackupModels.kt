@@ -47,6 +47,7 @@ data class PersonalOsBackupPayload(
     val walletBills: List<WalletBillBackupDto> = emptyList(),
     val reminders: List<ReminderBackupDto> = emptyList(),
     val noteFolders: List<NoteFolderBackupDto> = emptyList(),
+    val walletCards: List<WalletCardBackupDto> = emptyList(),
     /** Notes-lock credential (salt + PBKDF2 hash only). Restored together with the notes it protects. */
     val vaultLock: VaultLockBackupDto? = null
 )
@@ -642,4 +643,31 @@ fun ReminderBackupDto.toEntity() = ReminderEntity(
     lastTriggeredAtEpochMillis = lastTriggeredAtEpochMillis,
     deletedAtEpochMillis = deletedAtEpochMillis,
     createdAtEpochMillis = createdAtEpochMillis
+)
+
+/** Card data without the encrypted photos (those are bound to this device's keystore key). */
+@Serializable
+data class WalletCardBackupDto(
+    val id: String,
+    val title: String,
+    val kind: String = "ID",
+    val holder: String = "",
+    val fieldsJson: String = "[]",
+    val expiryEpochDay: Long? = null,
+    val counterLabel: String = "",
+    val counterEpochDay: Long? = null,
+    val isLocked: Boolean = false,
+    val createdAtEpochMillis: Long = 0L
+)
+
+fun WalletCardEntity.toDto() = WalletCardBackupDto(
+    id = id, title = title, kind = kind, holder = holder, fieldsJson = fieldsJson,
+    expiryEpochDay = expiryEpochDay, counterLabel = counterLabel, counterEpochDay = counterEpochDay,
+    isLocked = isLocked, createdAtEpochMillis = createdAtEpochMillis
+)
+
+fun WalletCardBackupDto.toEntity() = WalletCardEntity(
+    id = id, title = title, kind = kind, holder = holder, fieldsJson = fieldsJson,
+    expiryEpochDay = expiryEpochDay, counterLabel = counterLabel, counterEpochDay = counterEpochDay,
+    isLocked = isLocked, createdAtEpochMillis = createdAtEpochMillis
 )

@@ -164,6 +164,7 @@ private fun sectionLabel(kind: TrashItemKind, isAr: Boolean): String = when (kin
     TrashItemKind.WALLET_TX -> if (isAr) "معاملات المحفظة" else "Wallet transactions"
     TrashItemKind.WALLET_DEBT -> if (isAr) "ديون المحفظة" else "Wallet debts"
     TrashItemKind.WALLET_BILL -> if (isAr) "فواتير المحفظة" else "Wallet bills"
+    TrashItemKind.WALLET_CARD -> if (isAr) "بطاقات المحفظة" else "Wallet cards"
     TrashItemKind.REMINDER -> if (isAr) "التنبيهات" else "Reminders"
 }
 

@@ -39,6 +39,7 @@ object SampleDataSeeder {
             database.walletDao().clearAllAccounts()
             database.walletDao().clearAllDebts()
             database.walletDao().clearAllBills()
+            database.walletCardDao().clearAll()
             database.reminderDao().clearAll()
         }
         context?.let { markInitialSeedCompleted(it) }

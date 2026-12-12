@@ -48,9 +48,10 @@ class RoomEnumConverters {
         WalletTransactionEntity::class,
         WalletDebtEntity::class,
         WalletBillEntity::class,
-        ReminderEntity::class
+        ReminderEntity::class,
+        WalletCardEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(RoomEnumConverters::class)
@@ -66,6 +67,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun resourceDao(): ResourceDao
     abstract fun walletDao(): WalletDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun walletCardDao(): WalletCardDao
 
     companion object {
         @Volatile
@@ -86,6 +88,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Keeps all existing data: adds the cards wallet table. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `wallet_cards` (" +
+                        "`id` TEXT NOT NULL, `title` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`holder` TEXT NOT NULL, `fieldsJson` TEXT NOT NULL, `frontImage` TEXT, `backImage` TEXT, " +
+                        "`expiryEpochDay` INTEGER, `counterLabel` TEXT NOT NULL, `counterEpochDay` INTEGER, " +
+                        "`isLocked` INTEGER NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL, " +
+                        "`isDeleted` INTEGER NOT NULL, `deletedAtEpochMillis` INTEGER, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_wallet_cards_isDeleted` ON `wallet_cards` (`isDeleted`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -93,7 +110,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "personal_os.db"
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

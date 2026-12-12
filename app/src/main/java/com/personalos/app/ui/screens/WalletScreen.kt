@@ -75,6 +75,8 @@ import com.personalos.app.data.local.RepeatRule
 import com.personalos.app.data.local.TransactionType
 import com.personalos.app.data.local.WalletAccountEntity
 import com.personalos.app.data.local.WalletBillEntity
+import com.personalos.app.data.local.WalletCardEntity
+import com.personalos.app.ui.features.VaultUnlockDialog
 import com.personalos.app.data.local.WalletDebtEntity
 import com.personalos.app.data.local.WalletTransactionEntity
 import com.personalos.app.ui.MainViewModel
@@ -107,7 +109,7 @@ import kotlin.math.roundToLong
 import com.personalos.app.ui.components.AppProgressBar
 
 
-enum class WalletSectionTab { ACCOUNTS, TRANSACTIONS, DEBTS, BILLS }
+enum class WalletSectionTab { ACCOUNTS, CARDS, TRANSACTIONS, DEBTS, BILLS }
 
 internal data class PendingWalletDelete(
     val title: String,
@@ -128,6 +130,8 @@ fun WalletScreen(
     val transactions by viewModel.walletTransactionsFlow.collectAsStateWithLifecycle()
     val debts by viewModel.walletDebtsFlow.collectAsStateWithLifecycle()
     val bills by viewModel.walletBillsFlow.collectAsStateWithLifecycle()
+    val cards by viewModel.walletCardsFlow.collectAsStateWithLifecycle()
+    val vaultUnlocked by viewModel.vaultUnlocked.collectAsStateWithLifecycle()
     val accountsTotalMinor by viewModel.walletBalanceFlow.collectAsStateWithLifecycle()
 
     val isAr = settings.language == AppLanguage.ARABIC
@@ -148,6 +152,24 @@ fun WalletScreen(
     var showBillSheet by remember { mutableStateOf(false) }
     var payingBill by remember { mutableStateOf<WalletBillEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<PendingWalletDelete?>(null) }
+    var showCardSheet by remember { mutableStateOf(false) }
+    var editingCard by remember { mutableStateOf<WalletCardEntity?>(null) }
+    var viewingCardId by remember { mutableStateOf<String?>(null) }
+    var showCardUnlock by remember { mutableStateOf(false) }
+    var pendingCardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val hasVault = settings.vaultLockType.isNotBlank() && settings.vaultHash.isNotBlank()
+
+    fun isCardHidden(c: WalletCardEntity): Boolean = c.isLocked && hasVault && !vaultUnlocked
+
+    /** Runs [action] right away, or after the vault is unlocked when the card is locked. */
+    fun withCardAccess(c: WalletCardEntity, action: () -> Unit) {
+        if (isCardHidden(c)) {
+            pendingCardAction = action
+            showCardUnlock = true
+        } else {
+            action()
+        }
+    }
 
     val currentYm = remember { YearMonth.now(ZoneId.systemDefault()) }
     val monthlyIncome = transactions
@@ -179,7 +201,7 @@ fun WalletScreen(
                 themeSection = "WALLET",
                 showTrashMenu = true,
                 isAr = isAr,
-                trashKinds = setOf(com.personalos.app.ui.TrashItemKind.WALLET_ACCOUNT, com.personalos.app.ui.TrashItemKind.WALLET_TX, com.personalos.app.ui.TrashItemKind.WALLET_DEBT, com.personalos.app.ui.TrashItemKind.WALLET_BILL),
+                trashKinds = setOf(com.personalos.app.ui.TrashItemKind.WALLET_ACCOUNT, com.personalos.app.ui.TrashItemKind.WALLET_TX, com.personalos.app.ui.TrashItemKind.WALLET_DEBT, com.personalos.app.ui.TrashItemKind.WALLET_BILL, com.personalos.app.ui.TrashItemKind.WALLET_CARD),
                 title = if (isAr) "المحفظة" else "Wallet",
                 subtitle = if (isAr) "الحسابات والمعاملات والديون والفواتير" else "Wallets, ledger, debts & recurring bills"
             )
@@ -209,6 +231,7 @@ fun WalletScreen(
                         labelFor = { tab ->
                             when (tab) {
                                 WalletSectionTab.ACCOUNTS -> if (isAr) "الحسابات (${accounts.size})" else "Wallets (${accounts.size})"
+                                WalletSectionTab.CARDS -> if (isAr) "البطاقات (${cards.size})" else "Cards (${cards.size})"
                                 WalletSectionTab.TRANSACTIONS -> if (isAr) "المعاملات (${transactions.size})" else "Transactions (${transactions.size})"
                                 WalletSectionTab.DEBTS -> if (isAr) "الديون (${debts.size})" else "Debts (${debts.size})"
                                 WalletSectionTab.BILLS -> if (isAr) "الفواتير (${bills.size})" else "Bills (${bills.size})"
@@ -252,6 +275,50 @@ fun WalletScreen(
                                             kind = TrashItemKind.WALLET_ACCOUNT,
                                             id = account.id,
                                             onConfirm = { viewModel.deleteWalletAccount(account) }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    WalletSectionTab.CARDS -> {
+                        if (cards.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.AccountBalanceWallet,
+                                    title = if (isAr) "لا توجد بطاقات بعد" else "No Cards Yet",
+                                    description = if (isAr) {
+                                        "احفظ بطاقاتك وهويتك بصور مشفّرة وحقول قابلة للنسخ وعدّاد أيام وقفل مستقل."
+                                    } else {
+                                        "Keep cards & IDs with encrypted photos, copyable fields, day counters and an optional lock."
+                                    },
+                                    actionLabel = if (isAr) "إضافة بطاقة" else "Add Card",
+                                    onAction = {
+                                        editingCard = null
+                                        showCardSheet = true
+                                    }
+                                )
+                            }
+                        } else {
+                            modeItems(viewMode, cards, key = { it.id }) { card ->
+                                WalletCardTile(
+                                    card = card,
+                                    isAr = isAr,
+                                    hidden = isCardHidden(card),
+                                    onOpen = { withCardAccess(card) { viewingCardId = card.id } },
+                                    onEdit = {
+                                        withCardAccess(card) {
+                                            editingCard = card
+                                            showCardSheet = true
+                                        }
+                                    },
+                                    onRequestDelete = {
+                                        pendingDelete = PendingWalletDelete(
+                                            title = card.title,
+                                            kind = TrashItemKind.WALLET_CARD,
+                                            id = card.id,
+                                            onConfirm = { viewModel.deleteWalletCard(card) }
                                         )
                                     }
                                 )
@@ -414,6 +481,10 @@ fun WalletScreen(
                         editingAccount = null
                         showAccountSheet = true
                     }
+                    WalletSectionTab.CARDS -> {
+                        editingCard = null
+                        showCardSheet = true
+                    }
                     WalletSectionTab.TRANSACTIONS -> showTxSheet = true
                     WalletSectionTab.DEBTS -> showDebtSheet = true
                     WalletSectionTab.BILLS -> showBillSheet = true
@@ -531,6 +602,49 @@ fun WalletScreen(
                     note = ""
                 )
                 settlingDebt = null
+            }
+        )
+    }
+
+    if (showCardSheet) {
+        WalletCardEditorSheet(
+            existing = editingCard,
+            hasVault = hasVault,
+            isAr = isAr,
+            onDismiss = { showCardSheet = false },
+            onSave = { card ->
+                viewModel.saveWalletCard(card)
+                showCardSheet = false
+            }
+        )
+    }
+
+    cards.firstOrNull { it.id == viewingCardId }?.let { card ->
+        WalletCardViewerSheet(
+            card = card,
+            isAr = isAr,
+            onDismiss = { viewingCardId = null },
+            onEdit = {
+                viewingCardId = null
+                editingCard = card
+                showCardSheet = true
+            }
+        )
+    }
+
+    if (showCardUnlock) {
+        VaultUnlockDialog(
+            isAr = isAr,
+            lockType = settings.vaultLockType,
+            onSubmit = { viewModel.unlockVault(it) },
+            onSuccess = {
+                showCardUnlock = false
+                pendingCardAction?.invoke()
+                pendingCardAction = null
+            },
+            onDismiss = {
+                showCardUnlock = false
+                pendingCardAction = null
             }
         )
     }

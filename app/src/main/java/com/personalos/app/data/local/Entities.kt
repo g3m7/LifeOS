@@ -289,3 +289,28 @@ data class ReminderEntity(
     val deletedAtEpochMillis: Long? = null,
     val createdAtEpochMillis: Long = System.currentTimeMillis()
 )
+
+/**
+ * A physical card / ID kept in the wallet. Front/back photos are stored as AES-GCM encrypted files
+ * (see CardImageStore); [fieldsJson] holds the copyable fields as a JSON array of {label,value,secret}.
+ */
+@Entity(
+    tableName = "wallet_cards",
+    indices = [Index("isDeleted")]
+)
+data class WalletCardEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val kind: String = "ID",
+    val holder: String = "",
+    val fieldsJson: String = "[]",
+    val frontImage: String? = null,
+    val backImage: String? = null,
+    val expiryEpochDay: Long? = null,
+    val counterLabel: String = "",
+    val counterEpochDay: Long? = null,
+    val isLocked: Boolean = false,
+    val createdAtEpochMillis: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val deletedAtEpochMillis: Long? = null
+)

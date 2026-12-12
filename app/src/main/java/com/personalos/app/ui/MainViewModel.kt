@@ -253,6 +253,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val walletBillsFlow = database.walletDao().observeBills()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val walletCardsFlow = database.walletCardDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val walletBalanceFlow = database.walletDao().observeAccountsTotalMinor()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
@@ -269,7 +271,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         database.walletDao().observeTrashedTransactions(),
         database.walletDao().observeTrashedDebts(),
         database.walletDao().observeTrashedBills(),
-        database.reminderDao().observeTrashed()
+        database.reminderDao().observeTrashed(),
+        database.walletCardDao().observeTrashed()
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val tasks = (values[0] as List<TaskEntity>).map {
@@ -320,7 +323,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TrashItemUi(it.id, TrashItemKind.REMINDER, it.title, "التنبيهات", it.deletedAtEpochMillis ?: 0L)
         }
 
-        (tasks + projects + events + goals + habits + notes + resources + accounts + txs + debts + bills + reminders)
+        @Suppress("UNCHECKED_CAST")
+        val cards = (values[12] as List<WalletCardEntity>).map {
+            TrashItemUi(it.id, TrashItemKind.WALLET_CARD, it.title, "بطاقات المحفظة", it.deletedAtEpochMillis ?: 0L)
+        }
+
+        (tasks + projects + events + goals + habits + notes + resources + accounts + txs + debts + bills + reminders + cards)
             .sortedByDescending { it.deletedAtEpochMillis }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -344,6 +352,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 TrashItemKind.WALLET_TX -> database.walletDao().moveTransactionToTrash(id, now)
                 TrashItemKind.WALLET_DEBT -> database.walletDao().moveDebtToTrash(id, now)
                 TrashItemKind.WALLET_BILL -> database.walletDao().moveBillToTrash(id, now)
+                TrashItemKind.WALLET_CARD -> database.walletCardDao().moveToTrash(id, now)
                 TrashItemKind.REMINDER -> {
                     reminderScheduler.cancelReminder(id, id.hashCode())
                     database.reminderDao().moveToTrash(id, now)
@@ -366,6 +375,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 TrashItemKind.WALLET_TX -> database.walletDao().restoreTransactionFromTrash(id)
                 TrashItemKind.WALLET_DEBT -> database.walletDao().restoreDebtFromTrash(id)
                 TrashItemKind.WALLET_BILL -> database.walletDao().restoreBillFromTrash(id)
+                TrashItemKind.WALLET_CARD -> database.walletCardDao().restoreFromTrash(id)
                 TrashItemKind.REMINDER -> database.reminderDao().restoreFromTrash(id)
             }
         }
@@ -386,6 +396,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 TrashItemKind.WALLET_TX -> database.walletDao().purgeTrashedTransactions(id)
                 TrashItemKind.WALLET_DEBT -> database.walletDao().purgeTrashedDebts(id)
                 TrashItemKind.WALLET_BILL -> database.walletDao().purgeTrashedBills(id)
+                TrashItemKind.WALLET_CARD -> {
+                    deleteCardImages(database.walletCardDao().getTrashedOnce(id))
+                    database.walletCardDao().purgeTrashedCards(id)
+                }
                 TrashItemKind.REMINDER -> database.reminderDao().purgeTrashedReminders(id)
             }
         }
@@ -399,8 +413,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun deleteCardImages(cards: List<WalletCardEntity>) {
+        val app = getApplication<Application>()
+        cards.forEach {
+            com.personalos.app.data.security.CardImageStore.delete(app, it.frontImage)
+            com.personalos.app.data.security.CardImageStore.delete(app, it.backImage)
+        }
+    }
+
     suspend fun purgeExpiredTrashItems(retentionDays: Long = 30L) {
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(retentionDays)
+        // Expired / emptied cards: remove their encrypted image files too.
+        deleteCardImages(
+            database.walletCardDao().getTrashedOnce(null).filter { (it.deletedAtEpochMillis ?: 0L) < cutoff }
+        )
         database.withTransaction {
             database.taskDao().purgeExpiredTrash(cutoff)
             database.projectDao().purgeExpiredTrash(cutoff)
@@ -413,6 +439,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             database.walletDao().purgeExpiredTransactions(cutoff)
             database.walletDao().purgeExpiredDebts(cutoff)
             database.walletDao().purgeExpiredBills(cutoff)
+            database.walletCardDao().purgeExpiredTrash(cutoff)
             database.reminderDao().purgeExpiredTrash(cutoff)
         }
     }
@@ -575,6 +602,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             database.walletDao().upsertBill(entity)
         }
+    }
+
+    fun saveWalletCard(card: WalletCardEntity) {
+        if (card.title.isBlank()) return
+        viewModelScope.launch {
+            val old = database.walletCardDao().getById(card.id)
+            val app = getApplication<Application>()
+            // Drop encrypted files that the edit replaced or removed.
+            if (old != null) {
+                if (old.frontImage != null && old.frontImage != card.frontImage) com.personalos.app.data.security.CardImageStore.delete(app, old.frontImage)
+                if (old.backImage != null && old.backImage != card.backImage) com.personalos.app.data.security.CardImageStore.delete(app, old.backImage)
+            }
+            database.walletCardDao().upsert(card.copy(title = card.title.trim()))
+        }
+    }
+
+    fun deleteWalletCard(card: WalletCardEntity) {
+        moveToTrash(TrashItemKind.WALLET_CARD, card.id)
     }
 
     fun deleteWalletBill(bill: WalletBillEntity) {

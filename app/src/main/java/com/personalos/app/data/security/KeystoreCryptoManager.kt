@@ -58,7 +58,29 @@ class KeystoreCryptoManager(
         }.getOrNull()
     }
 
+    /** Encrypts raw bytes. Output = 12-byte IV followed by ciphertext. */
+    fun encryptBytes(plain: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(AES_GCM_TRANSFORM)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv
+        return iv + cipher.doFinal(plain)
+    }
+
+    fun decryptBytes(data: ByteArray): ByteArray? {
+        if (data.size <= GCM_IV_BYTES) return null
+        return runCatching {
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORM)
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateKey(),
+                GCMParameterSpec(GCM_TAG_BITS, data, 0, GCM_IV_BYTES)
+            )
+            cipher.doFinal(data, GCM_IV_BYTES, data.size - GCM_IV_BYTES)
+        }.getOrNull()
+    }
+
     private companion object {
+        const val GCM_IV_BYTES = 12
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val AES_GCM_TRANSFORM = "AES/GCM/NoPadding"
         const val GCM_TAG_BITS = 128

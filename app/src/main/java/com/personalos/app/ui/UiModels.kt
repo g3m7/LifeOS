@@ -73,7 +73,7 @@ data class RemindersUiState(
     val overdueCount: Int = 0
 )
 
-enum class TrashItemKind { TASK, PROJECT, EVENT, GOAL, HABIT, NOTE, RESOURCE, WALLET_ACCOUNT, WALLET_TX, WALLET_DEBT, WALLET_BILL, REMINDER }
+enum class TrashItemKind { TASK, PROJECT, EVENT, GOAL, HABIT, NOTE, RESOURCE, WALLET_ACCOUNT, WALLET_TX, WALLET_DEBT, WALLET_BILL, WALLET_CARD, REMINDER }
 
 data class TrashItemUi(
     val id: String,

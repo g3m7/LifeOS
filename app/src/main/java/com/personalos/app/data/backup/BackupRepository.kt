@@ -42,6 +42,7 @@ class BackupRepository(
             walletBills = database.walletDao().getAllBillsOnce().map { it.toDto() },
             reminders = database.reminderDao().getAllOnce().map { it.toDto() },
             noteFolders = database.noteFolderDao().getAllOnce().map { it.toDto() },
+            walletCards = database.walletCardDao().getAllOnce().map { it.toDto() },
             vaultLock = if (prefs.vaultLockType.isNotBlank() && prefs.vaultHash.isNotBlank()) {
                 VaultLockBackupDto(prefs.vaultLockType, prefs.vaultSalt, prefs.vaultHash)
             } else {
@@ -94,6 +95,7 @@ class BackupRepository(
                 database.walletDao().clearAllAccounts()
                 database.walletDao().clearAllDebts()
                 database.walletDao().clearAllBills()
+                database.walletCardDao().clearAll()
                 database.reminderDao().clearAll()
 
                 database.projectDao().insertAll(payload.projects.map { it.toEntity() })
@@ -110,6 +112,7 @@ class BackupRepository(
                 database.walletDao().insertAllAccounts(payload.walletAccounts.map { it.toEntity() })
                 database.walletDao().insertAllDebts(payload.walletDebts.map { it.toEntity() })
                 database.walletDao().insertAllBills(payload.walletBills.map { it.toEntity() })
+                database.walletCardDao().insertAll(payload.walletCards.map { it.toEntity() })
                 database.reminderDao().insertAll(payload.reminders.map { it.toEntity() })
             }
 
