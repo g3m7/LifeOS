@@ -207,7 +207,7 @@ internal fun GoalProgressCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                CardOverflowMenu(isAr = isAr, onEdit = onEdit, onDelete = onDelete)
+                CardOverflowMenu(isAr = isAr, onEdit = onEdit, onDelete = onDelete, notify = com.personalos.app.ui.components.NotifySource("GOAL", goal.id, goal.title, goal.targetDateEpochMillis))
             }
 
             Row(
@@ -496,6 +496,7 @@ internal fun HabitTrackerCard(
                         )
                     }
                     var menuOpen by remember { mutableStateOf(false) }
+                    val sendNotify = com.personalos.app.ui.components.LocalSendToNotifications.current
                     Box {
                         IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(30.dp)) {
                             Icon(
@@ -521,6 +522,10 @@ internal fun HabitTrackerCard(
                                     menuOpen = false
                                     onArchive()
                                 }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isAr) "إرسال لمركز الإشعارات" else "Send to Notification Center") },
+                                onClick = { menuOpen = false; sendNotify(com.personalos.app.ui.components.NotifySource("HABIT", habit.id, habit.title, null)) }
                             )
                             DropdownMenuItem(
                                 text = { Text(if (isAr) "نقل إلى السلة" else "Move to Trash", color = MaterialTheme.colorScheme.error) },

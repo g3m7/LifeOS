@@ -79,6 +79,9 @@ import com.personalos.app.data.local.WalletDebtEntity
 import com.personalos.app.data.local.WalletTransactionEntity
 import com.personalos.app.ui.MainViewModel
 import com.personalos.app.ui.TrashItemKind
+import com.personalos.app.ui.components.modeItems
+import com.personalos.app.ui.components.rememberViewMode
+import com.personalos.app.ui.components.ViewMode
 import com.personalos.app.ui.components.AccentGradientCard
 import com.personalos.app.ui.components.EmptyStateCard
 import com.personalos.app.ui.components.FilterChipRow
@@ -133,6 +136,7 @@ fun WalletScreen(
     val fabVisible = rememberFabVisible(listState)
 
     var activeTab by remember { mutableStateOf(WalletSectionTab.ACCOUNTS) }
+    val viewMode = rememberViewMode(activeTab.name)
     var txFilter by remember { mutableStateOf<TransactionType?>(null) }
     var debtFilter by remember { mutableStateOf<DebtKind?>(null) }
 
@@ -171,6 +175,7 @@ fun WalletScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
+                viewSection = activeTab.name,
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = setOf(com.personalos.app.ui.TrashItemKind.WALLET_ACCOUNT, com.personalos.app.ui.TrashItemKind.WALLET_TX, com.personalos.app.ui.TrashItemKind.WALLET_DEBT, com.personalos.app.ui.TrashItemKind.WALLET_BILL),
@@ -232,7 +237,7 @@ fun WalletScreen(
                                 )
                             }
                         } else {
-                            items(accounts, key = { it.id }) { account ->
+                            modeItems(viewMode, accounts, key = { it.id }) { account ->
                                 WalletAccountCard(
                                     account = account,
                                     isAr = isAr,
@@ -284,7 +289,7 @@ fun WalletScreen(
                                 )
                             }
                         } else {
-                            items(visibleTxs, key = { it.id }) { tx ->
+                            modeItems(viewMode, visibleTxs, key = { it.id }) { tx ->
                                 val accountName = accounts.firstOrNull { it.id == tx.accountId }?.name
                                 TransactionLedgerCard(
                                     tx = tx,
@@ -334,7 +339,7 @@ fun WalletScreen(
                                 )
                             }
                         } else {
-                            items(visibleDebts, key = { it.id }) { debt ->
+                            modeItems(viewMode, visibleDebts, key = { it.id }) { debt ->
                                 DebtCard(
                                     debt = debt,
                                     isAr = isAr,
@@ -368,7 +373,7 @@ fun WalletScreen(
                                 )
                             }
                         } else {
-                            items(bills, key = { it.id }) { bill ->
+                            modeItems(viewMode, bills, key = { it.id }) { bill ->
                                 RecurringBillCard(
                                     bill = bill,
                                     isAr = isAr,

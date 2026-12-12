@@ -229,7 +229,7 @@ internal fun ProjectDetailCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                CardOverflowMenu(isAr = isAr, onEdit = onEdit, onDelete = onDelete)
+                CardOverflowMenu(isAr = isAr, onEdit = onEdit, onDelete = onDelete, notify = com.personalos.app.ui.components.NotifySource("PROJECT", project.id, project.title, null))
             }
 
             FlowRow(
@@ -454,7 +454,7 @@ internal fun ScheduleBlockCard(
                 }
             }
 
-            CardOverflowMenu(isAr = isAr, onDelete = onDelete)
+            CardOverflowMenu(isAr = isAr, onDelete = onDelete, notify = com.personalos.app.ui.components.NotifySource("EVENT", event.id, event.title, event.startAtEpochMillis))
         }
     }
 }
@@ -511,7 +511,7 @@ internal fun ResourceReferenceCard(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                    CardOverflowMenu(isAr = isAr, onDelete = onDelete)
+                    CardOverflowMenu(isAr = isAr, onDelete = onDelete, notify = com.personalos.app.ui.components.NotifySource("RESOURCE", resource.id, resource.title, null))
                 }
             }
 

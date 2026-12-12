@@ -45,6 +45,11 @@ import com.personalos.app.ui.navigation.DoubleBottomNavBar
 import com.personalos.app.ui.navigation.Hub
 import com.personalos.app.ui.components.LocalOnOpenSettings
 import com.personalos.app.ui.components.LocalNavigate
+import com.personalos.app.ui.components.LocalSendToNotifications
+import com.personalos.app.ui.components.NotificationRules
+import com.personalos.app.ui.components.NotifySource
+import com.personalos.app.ui.components.SendToNotificationSheet
+import com.personalos.app.ui.components.LocalSetViewMode
 import androidx.compose.runtime.mutableStateMapOf
 import com.personalos.app.ui.navigation.DoubleNavMetrics
 import com.personalos.app.ui.navigation.LocalBottomContentPadding
@@ -121,6 +126,8 @@ fun AppScaffold(viewModel: MainViewModel) {
         Hub.of(currentDestination)?.let { lastInHub[it] = currentDestination }
     }
 
+    var notifySource by remember { mutableStateOf<NotifySource?>(null) }
+
     val trashItems by viewModel.trashItemsFlow.collectAsStateWithLifecycle()
     val trashActions = TrashActions(
         items = trashItems,
@@ -175,7 +182,9 @@ fun AppScaffold(viewModel: MainViewModel) {
             LocalShowUndo provides showUndo,
             LocalTrash provides trashActions,
             LocalOnOpenSettings provides (if (currentDestination == Destination.SETTINGS) null else { { viewModel.navigateTo(Destination.SETTINGS) } }),
-            LocalNavigate provides { d -> viewModel.navigateTo(d) }
+            LocalNavigate provides { d -> viewModel.navigateTo(d) },
+            LocalSetViewMode provides { section, mode -> viewModel.setViewMode(section, mode) },
+            LocalSendToNotifications provides { src -> notifySource = src }
         ) {
         Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -304,6 +313,22 @@ fun AppScaffold(viewModel: MainViewModel) {
                     }
                 }
             }
+        }
+        notifySource?.let { src ->
+            SendToNotificationSheet(
+                source = src,
+                isAr = isAr,
+                onDismiss = { notifySource = null },
+                onConfirm = { times ->
+                    viewModel.sendToNotificationCenter(
+                        type = src.type,
+                        id = src.id,
+                        title = src.title,
+                        body = (if (isAr) "من: " else "From: ") + NotificationRules.sourceLabel(src.type, isAr),
+                        triggers = times
+                    )
+                }
+            )
         }
         if (searchOpen) {
             GlobalSearchOverlay(

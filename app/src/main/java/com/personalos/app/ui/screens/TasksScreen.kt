@@ -33,6 +33,9 @@ import com.personalos.app.ui.TaskGroupKind
 import com.personalos.app.ui.TasksUiState
 import com.personalos.app.ui.components.EmptyStateCard
 import com.personalos.app.ui.components.CategoryField
+import com.personalos.app.ui.components.modeItems
+import com.personalos.app.ui.components.rememberViewMode
+import com.personalos.app.ui.components.ViewMode
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.personalos.app.ui.components.categoryOf
 import com.personalos.app.ui.components.FilterChipRow
@@ -75,6 +78,7 @@ fun TasksScreen(
     var showSheet by remember { mutableStateOf(false) }
     var showPageThemePicker by remember { mutableStateOf(false) }
     var itemThemeTarget by remember { mutableStateOf<TaskEntity?>(null) }
+    val viewMode = rememberViewMode("TASKS")
     var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val allCategories = remember(state.groups) {
         state.groups.flatMap { g -> g.items.map { categoryOf(it.tagsCsv) } }.filter { it.isNotEmpty() }.distinct().sorted()
@@ -89,6 +93,7 @@ fun TasksScreen(
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     ScreenTopHeader(
+                        viewSection = "TASKS",
                         showTrashMenu = true,
                         isAr = isAr,
                         trashKinds = setOf(com.personalos.app.ui.TrashItemKind.TASK),
@@ -185,7 +190,7 @@ fun TasksScreen(
                         item(key = "header_${group.kind.name}") {
                             TaskGroupHeader(kind = group.kind, count = groupItems.size, isAr = isAr)
                         }
-                        items(groupItems, key = { it.id }) { task ->
+                        modeItems(viewMode, groupItems, key = { it.id }) { task ->
                             val resolvedTheme = settings.resolveThemeFor("TASKS", "task_${task.id}")
                             SwipeActionBox(
                                 onSwipeRight = { onToggleComplete(task) },
@@ -315,6 +320,7 @@ private fun TaskCard(
     val semantic = MaterialTheme.semanticColors
     var showRescheduleMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val sendNotify = com.personalos.app.ui.components.LocalSendToNotifications.current
     if (confirmDelete) {
         com.personalos.app.ui.components.ConfirmDeleteDialog(isAr = isAr, onConfirm = onDelete, onDismiss = { confirmDelete = false })
     }
@@ -464,6 +470,10 @@ private fun TaskCard(
                             }
                         )
                         HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(if (isAr) "إرسال لمركز الإشعارات" else "Send to Notification Center") },
+                            onClick = { showRescheduleMenu = false; sendNotify(com.personalos.app.ui.components.NotifySource("TASK", task.id, task.title, task.dueAtEpochMillis)) }
+                        )
                         DropdownMenuItem(
                             text = { Text(if (isAr) "نقل للسلة" else "Move to Trash", color = semantic.error) },
                             onClick = {

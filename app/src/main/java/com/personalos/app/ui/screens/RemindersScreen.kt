@@ -30,6 +30,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -55,6 +56,9 @@ import com.personalos.app.data.local.RepeatRule
 import com.personalos.app.ui.ReminderFilterKind
 import com.personalos.app.ui.RemindersUiState
 import com.personalos.app.ui.components.EmptyStateCard
+import com.personalos.app.ui.components.modeItems
+import com.personalos.app.ui.components.rememberViewMode
+import com.personalos.app.ui.components.ViewMode
 import com.personalos.app.ui.components.CardOverflowMenu
 import com.personalos.app.ui.components.FilterChipRow
 import com.personalos.app.ui.components.FormModalSheet
@@ -80,6 +84,7 @@ fun RemindersScreen(
     onRestore: (ReminderEntity) -> Unit = {}
 ) {
     val isAr = language == AppLanguage.ARABIC
+    val viewMode = rememberViewMode("REMINDERS")
     val showUndo = LocalShowUndo.current
     val listState = rememberLazyListState()
     val fabVisible = rememberFabVisible(listState)
@@ -89,6 +94,7 @@ fun RemindersScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
+                viewSection = "REMINDERS",
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = setOf(com.personalos.app.ui.TrashItemKind.REMINDER),
@@ -140,7 +146,7 @@ fun RemindersScreen(
                         )
                     }
                 } else {
-                    items(state.reminders, key = { it.id }) { reminder ->
+                    modeItems(viewMode, state.reminders, key = { it.id }) { reminder ->
                         SwipeActionBox(
                             onSwipeRight = { onDone(reminder) },
                             onSwipeLeft = { onDelete(reminder)
@@ -252,6 +258,22 @@ private fun ReminderCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    val sourceType = reminder.linkedEntityType
+                    val sourceLabel = com.personalos.app.ui.components.NotificationRules.sourceLabel(sourceType, isAr)
+                    val sourceDest = com.personalos.app.ui.components.NotificationRules.destinationFor(sourceType)
+                    if (sourceLabel.isNotEmpty() && sourceDest != null) {
+                        val navigate = com.personalos.app.ui.components.LocalNavigate.current
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { navigate(sourceDest) },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = (if (isAr) "فتح $sourceLabel" else "Open $sourceLabel"),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                 }
                 CardOverflowMenu(isAr = isAr, onDelete = onDelete)
             }
@@ -362,6 +384,17 @@ private fun ReminderCard(
                                 onReschedule(now + TimeUnit.DAYS.toMillis(1))
                             }
                         )
+                        com.personalos.app.ui.components.NotificationRules.smartTimes(now)
+                            .filter { it.third > now + TimeUnit.HOURS.toMillis(3) && it.third != now + TimeUnit.DAYS.toMillis(1) }
+                            .forEach { (ar, en, time) ->
+                                DropdownMenuItem(
+                                    text = { Text(if (isAr) ar else en) },
+                                    onClick = {
+                                        showRescheduleMenu = false
+                                        onReschedule(time)
+                                    }
+                                )
+                            }
                     }
                 }
             }

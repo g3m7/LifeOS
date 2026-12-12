@@ -103,7 +103,8 @@ fun ScreenTopHeader(
     trailing: @Composable (() -> Unit)? = null,
     trashKinds: Set<com.personalos.app.ui.TrashItemKind>? = null,
     showTrashMenu: Boolean = false,
-    isAr: Boolean = false
+    isAr: Boolean = false,
+    viewSection: String? = null
 ) {
     Row(
         modifier = Modifier
@@ -137,6 +138,9 @@ fun ScreenTopHeader(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+        if (viewSection != null) {
+            ViewModeToggle(section = viewSection, isAr = isAr)
         }
         val onSettings = LocalOnOpenSettings.current
         if (onSettings != null) {

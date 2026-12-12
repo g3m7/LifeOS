@@ -98,6 +98,9 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import com.personalos.app.ui.components.AppProgressBar
+import com.personalos.app.ui.components.modeItems
+import com.personalos.app.ui.components.rememberViewMode
+import com.personalos.app.ui.components.ViewMode
 import com.personalos.app.ui.components.CardOverflowMenu
 import com.personalos.app.ui.components.ConfirmDeleteDialog
 import androidx.compose.material.icons.rounded.Archive
@@ -155,10 +158,12 @@ fun GoalsHabitsFocusScreen(
     var selectedTaskId by timer::selectedTaskId
 
     val hasFab = activeTab != GrowthHubTab.FOCUS
+    val viewMode = rememberViewMode(activeTab.name)
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
+                viewSection = if (activeTab == GrowthHubTab.FOCUS) null else activeTab.name,
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = when (activeTab) {
@@ -253,7 +258,7 @@ fun GoalsHabitsFocusScreen(
                                     isAr = isAr
                                 )
                             }
-                            items(goals, key = { it.id }) { goal ->
+                            modeItems(viewMode, goals, key = { it.id }) { goal ->
                                 GoalProgressCard(
                                     goal = goal,
                                     milestonesText = goalMilestonesMap[goal.id].orEmpty(),
@@ -325,7 +330,7 @@ fun GoalsHabitsFocusScreen(
                                     isAr = isAr
                                 )
                             }
-                            items(habits, key = { it.id }) { habit ->
+                            modeItems(viewMode, habits, key = { it.id }) { habit ->
                                 val completedToday = habit.id in completedHabitIdsToday
                                 HabitTrackerCard(
                                     habit = habit,

@@ -1004,6 +1004,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Notification Center: replaces any open reminders linked to the same source with one reminder
+     * per trigger time (a single time, or an escalating chain for bills / debts / appointments).
+     */
+    fun sendToNotificationCenter(type: String, id: String, title: String, body: String, triggers: List<Long>) {
+        if (triggers.isEmpty()) return
+        viewModelScope.launch {
+            val dao = database.reminderDao()
+            dao.getAllOnce()
+                .filter { it.linkedEntityType == type && it.linkedEntityId == id && !it.isCompleted }
+                .forEach {
+                    reminderScheduler.cancelReminder(it.id, it.notificationId)
+                    dao.delete(it)
+                }
+            triggers.sorted().forEach { at ->
+                val entity = ReminderEntity(
+                    id = UUID.randomUUID().toString(),
+                    title = title.ifBlank { body },
+                    body = body,
+                    triggerAtEpochMillis = at,
+                    repeatRule = RepeatRule.NONE,
+                    linkedEntityType = type,
+                    linkedEntityId = id
+                )
+                dao.upsert(entity)
+                reminderScheduler.scheduleReminder(
+                    reminderId = entity.id,
+                    notificationId = entity.notificationId,
+                    title = entity.title,
+                    body = entity.body,
+                    triggerAtEpochMillis = at
+                )
+            }
+        }
+    }
+
     fun deleteReminder(reminder: ReminderEntity) {
         moveToTrash(TrashItemKind.REMINDER, reminder.id)
     }
@@ -1071,8 +1107,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferencesStore.setHubHidden(hub, hidden) }
     }
 
-    fun setGridSection(section: String, grid: Boolean) {
-        viewModelScope.launch { preferencesStore.setGridSection(section, grid) }
+    fun setViewMode(section: String, mode: String) {
+        viewModelScope.launch { preferencesStore.setViewMode(section, mode) }
     }
 
     fun setAppLockEnabled(enabled: Boolean) {

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,10 +79,12 @@ fun CardOverflowMenu(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
+    notify: NotifySource? = null,
     extraItems: @Composable (close: () -> Unit) -> Unit = {}
 ) {
     var open by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
+    val sendNotify = LocalSendToNotifications.current
     Box(modifier = modifier) {
         IconButton(onClick = { open = true }, modifier = Modifier.size(30.dp)) {
             Icon(
@@ -97,6 +100,13 @@ fun CardOverflowMenu(
                     text = { Text(if (isAr) "تعديل" else "Edit") },
                     leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                     onClick = { open = false; onEdit() }
+                )
+            }
+            if (notify != null) {
+                DropdownMenuItem(
+                    text = { Text(if (isAr) "إرسال لمركز الإشعارات" else "Send to Notification Center") },
+                    leadingIcon = { Icon(Icons.Rounded.NotificationsActive, contentDescription = null) },
+                    onClick = { open = false; sendNotify(notify) }
                 )
             }
             extraItems { open = false }

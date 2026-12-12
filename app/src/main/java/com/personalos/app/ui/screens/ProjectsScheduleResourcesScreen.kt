@@ -12,8 +12,6 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -105,6 +103,9 @@ import kotlin.math.roundToInt
 import com.personalos.app.ui.components.AppProgressBar
 import com.personalos.app.ui.components.CategoryField
 import com.personalos.app.ui.components.categoryOf
+import com.personalos.app.ui.components.modeItems
+import com.personalos.app.ui.components.rememberViewMode
+import com.personalos.app.ui.components.ViewMode
 import com.personalos.app.ui.components.CardOverflowMenu
 import com.personalos.app.ui.navigation.Destination
 
@@ -154,25 +155,12 @@ fun ProjectsScheduleResourcesScreen(
     var showResourceSheet by remember { mutableStateOf(false) }
     var editingResource by remember { mutableStateOf<ResourceEntity?>(null) }
 
-    val gridMode = when (activeTab) {
-        WorkspaceHubTab.PROJECTS -> "PROJECTS" in settings.gridSections
-        WorkspaceHubTab.RESOURCES -> "RESOURCES" in settings.gridSections
-        else -> false
-    }
+    val viewMode = rememberViewMode(activeTab.name)
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ScreenTopHeader(
-                trailing = if (activeTab == WorkspaceHubTab.SCHEDULE) null else ({
-                    val section = if (activeTab == WorkspaceHubTab.PROJECTS) "PROJECTS" else "RESOURCES"
-                    IconButton(onClick = { viewModel.setGridSection(section, !gridMode) }) {
-                        Icon(
-                            imageVector = if (gridMode) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
-                            contentDescription = if (isAr) "تبديل العرض" else "Toggle view",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }),
+                viewSection = activeTab.name,
                 showTrashMenu = true,
                 isAr = isAr,
                 trashKinds = when (activeTab) {
@@ -334,16 +322,7 @@ fun ProjectsScheduleResourcesScreen(
                                     }
                                 )
                                                         }
-                            if (gridMode) {
-                                items(filteredProjects.chunked(2), key = { it.first().id }) { pair ->
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        pair.forEach { item -> Box(modifier = Modifier.weight(1f)) { projectCard(item) } }
-                                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            } else {
-                                items(filteredProjects, key = { it.id }) { project -> projectCard(project) }
-                            }
+                            modeItems(viewMode, filteredProjects, key = { it.id }) { project -> projectCard(project) }
                         }
                     }
                 }
@@ -449,7 +428,7 @@ fun ProjectsScheduleResourcesScreen(
                                         )
                                     }
                                 }
-                                items(dayEvents, key = { it.id }) { event ->
+                                modeItems(viewMode, dayEvents, key = { it.id }) { event ->
                                     val isDone = completedScheduleIds[event.id] == true
                                     ScheduleBlockCard(
                                         event = event,
@@ -640,16 +619,7 @@ fun ProjectsScheduleResourcesScreen(
                                     }
                                 )
                                                         }
-                            if (gridMode) {
-                                items(filteredResources.chunked(2), key = { it.first().id }) { pair ->
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        pair.forEach { item -> Box(modifier = Modifier.weight(1f)) { resourceCard(item) } }
-                                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            } else {
-                                items(filteredResources, key = { it.id }) { resource -> resourceCard(resource) }
-                            }
+                            modeItems(viewMode, filteredResources, key = { it.id }) { resource -> resourceCard(resource) }
                         }
                     }
                 }

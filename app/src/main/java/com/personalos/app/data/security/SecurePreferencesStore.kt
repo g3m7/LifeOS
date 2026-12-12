@@ -88,7 +88,7 @@ data class UserSettingsState(
     val useDynamicColor: Boolean = false,
     val appLockEnabled: Boolean = false,
     val hiddenHubs: Set<String> = emptySet(),
-    val gridSections: Set<String> = emptySet(),
+    val viewModes: Map<String, String> = emptyMap(),
     val dailyDigestEnabled: Boolean = false,
     val dailyDigestHour: Int = 8,
     val dailyDigestMinute: Int = 0,
@@ -128,7 +128,7 @@ class SecurePreferencesStore(
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val APP_LOCK = booleanPreferencesKey("app_lock_enabled")
         val HIDDEN_HUBS = stringSetPreferencesKey("hidden_hubs")
-        val GRID_SECTIONS = stringSetPreferencesKey("grid_sections")
+        val VIEW_MODES = stringSetPreferencesKey("view_modes")
         val DIGEST_ENABLED = booleanPreferencesKey("daily_digest_enabled")
         val DIGEST_HOUR = intPreferencesKey("daily_digest_hour")
         val DIGEST_MINUTE = intPreferencesKey("daily_digest_minute")
@@ -155,7 +155,9 @@ class SecurePreferencesStore(
             useDynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             appLockEnabled = prefs[Keys.APP_LOCK] ?: false,
             hiddenHubs = prefs[Keys.HIDDEN_HUBS] ?: emptySet(),
-            gridSections = prefs[Keys.GRID_SECTIONS] ?: emptySet(),
+            viewModes = (prefs[Keys.VIEW_MODES] ?: emptySet())
+                .mapNotNull { e -> e.split('|').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+                .toMap(),
             dailyDigestEnabled = prefs[Keys.DIGEST_ENABLED] ?: false,
             dailyDigestHour = prefs[Keys.DIGEST_HOUR] ?: 8,
             dailyDigestMinute = prefs[Keys.DIGEST_MINUTE] ?: 0,
@@ -190,10 +192,10 @@ class SecurePreferencesStore(
         }
     }
 
-    suspend fun setGridSection(section: String, grid: Boolean) {
+    suspend fun setViewMode(section: String, mode: String) {
         context.personalOsDataStore.edit {
-            val cur = it[Keys.GRID_SECTIONS] ?: emptySet()
-            it[Keys.GRID_SECTIONS] = if (grid) cur + section else cur - section
+            val cur = (it[Keys.VIEW_MODES] ?: emptySet()).filterNot { e -> e.startsWith("$section|") }.toSet()
+            it[Keys.VIEW_MODES] = cur + "$section|$mode"
         }
     }
 

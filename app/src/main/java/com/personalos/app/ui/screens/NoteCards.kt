@@ -214,6 +214,7 @@ internal fun NoteAccentCard(
                         )
                     }
                     var menuOpen by remember { mutableStateOf(false) }
+                    val sendNotify = com.personalos.app.ui.components.LocalSendToNotifications.current
                     Box {
                         IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
                             Icon(
@@ -254,6 +255,11 @@ internal fun NoteAccentCard(
                                     text = { Text(if (isAr) "تنبيه غداً 9 ص" else "Remind me tomorrow 9:00") },
                                     leadingIcon = { Icon(Icons.Rounded.Alarm, contentDescription = null) },
                                     onClick = { menuOpen = false; onToReminder() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (isAr) "إرسال لمركز الإشعارات" else "Send to Notification Center") },
+                                    leadingIcon = { Icon(Icons.Rounded.NotificationsActive, contentDescription = null) },
+                                    onClick = { menuOpen = false; sendNotify(com.personalos.app.ui.components.NotifySource("NOTE", note.id, note.title, null)) }
                                 )
                             }
                             DropdownMenuItem(

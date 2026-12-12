@@ -63,6 +63,9 @@ import com.personalos.app.data.local.NoteEntity
 import com.personalos.app.data.security.CardThemePreset
 import com.personalos.app.data.security.SecurePreferencesStore
 import com.personalos.app.data.security.UserSettingsState
+import com.personalos.app.ui.components.modeItems
+import com.personalos.app.ui.components.rememberViewMode
+import com.personalos.app.ui.components.ViewMode
 import com.personalos.app.ui.NoteFilterKind
 import com.personalos.app.ui.components.AccentGradientCard
 import com.personalos.app.ui.components.EmptyStateCard
@@ -109,7 +112,8 @@ fun NotesScreen(
     var showPageThemePicker by remember { mutableStateOf(false) }
     var itemThemeTarget by remember { mutableStateOf<NoteEntity?>(null) }
     var folderFilter by rememberSaveable { mutableStateOf<String?>(null) }
-    var gridMode by rememberSaveable { mutableStateOf(false) }
+    val viewMode = rememberViewMode("NOTES")
+    val gridMode = viewMode == ViewMode.GRID
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var folderDialogFor by remember { mutableStateOf<NoteFolderEntity?>(null) }
     var showFolderDialog by remember { mutableStateOf(false) }
@@ -256,6 +260,7 @@ fun NotesScreen(
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.weight(1f)) {
                         ScreenTopHeader(
+                            viewSection = "NOTES",
                             showTrashMenu = true,
                             isAr = isAr,
                             trashKinds = setOf(com.personalos.app.ui.TrashItemKind.NOTE),
@@ -268,13 +273,7 @@ fun NotesScreen(
                         )
                     }
                     Row(modifier = Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        IconButton(onClick = { gridMode = !gridMode }) {
-                            Icon(
-                                imageVector = if (gridMode) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
-                                contentDescription = if (isAr) "تبديل العرض" else "Toggle view",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+
                         IconButton(onClick = { showPageThemePicker = !showPageThemePicker }) {
                             Icon(
                                 imageVector = Icons.Rounded.Palette,
@@ -523,7 +522,7 @@ fun NotesScreen(
                         contentPadding = rememberScreenListPadding(hasFab = true),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(displayedNotes, key = { it.id }) { note ->
+                        modeItems(if (viewMode == ViewMode.STACKED) ViewMode.STACKED else ViewMode.LIST, displayedNotes, key = { it.id }) { note ->
                             val hidden = isHidden(note)
                             SwipeActionBox(
                                 onSwipeRight = if (selectionMode) null else ({ onTogglePinSwipe(viewModel, note) }),

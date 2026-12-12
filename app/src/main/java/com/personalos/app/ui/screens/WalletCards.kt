@@ -467,6 +467,7 @@ internal fun DebtCard(
 ) {
     val semantic = MaterialTheme.semanticColors
     var menuExpanded by remember { mutableStateOf(false) }
+    val sendNotify = com.personalos.app.ui.components.LocalSendToNotifications.current
 
     val (kindLabel, badgeBg, badgeFg) = if (debt.kind == DebtKind.RECEIVABLE) {
         Triple(if (isAr) "لي" else "Receivable (لي)", semantic.infoContainer, semantic.onInfoContainer)
@@ -524,6 +525,10 @@ internal fun DebtCard(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(if (isAr) "إرسال لمركز الإشعارات" else "Send to Notification Center") },
+                            onClick = { menuExpanded = false; sendNotify(com.personalos.app.ui.components.NotifySource("DEBT", debt.id, debt.personOrEntity, debt.dueAtEpochMillis)) }
+                        )
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
@@ -608,6 +613,7 @@ internal fun RecurringBillCard(
     val semantic = MaterialTheme.semanticColors
     var showSnoozeMenu by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
+    val sendNotify = com.personalos.app.ui.components.LocalSendToNotifications.current
     val now = System.currentTimeMillis()
     val isOverdue = !bill.isPaid && bill.dueAtEpochMillis < now
 
@@ -657,6 +663,10 @@ internal fun RecurringBillCard(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(if (isAr) "إرسال لمركز الإشعارات" else "Send to Notification Center") },
+                            onClick = { menuExpanded = false; sendNotify(com.personalos.app.ui.components.NotifySource("BILL", bill.id, bill.title, bill.dueAtEpochMillis)) }
+                        )
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(
